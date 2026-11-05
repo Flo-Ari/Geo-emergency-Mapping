@@ -1,0 +1,32 @@
+                                                                                                                QUERY PLAN
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Index Scan using idx_pois_geom on pois  (cost=0.14..20.65 rows=1 width=422) (actual time=0.254..0.282 rows=4 loops=1)
+   Index Cond: (geom @ '0103000020E6100000010000000500000052B81E85EB915C40CDCCCCCCCC8C3E4052B81E85EB915C405C8FC2F5289C3E4085EB51B81E955C405C8FC2F5289C3E4085EB51B81E955C40CDCCCCCCCC8C3E4052B81E85EB915C40CDCCCCCCCC8C3E40'::geometry)
+   Filter: st_covers('0103000020E6100000010000000500000052B81E85EB915C40CDCCCCCCCC8C3E4052B81E85EB915C405C8FC2F5289C3E4085EB51B81E955C405C8FC2F5289C3E4085EB51B81E955C40CDCCCCCCCC8C3E4052B81E85EB915C40CDCCCCCCCC8C3E40'::geometry, geom)
+   Buffers: shared hit=26
+ Planning:
+   Buffers: shared hit=181 read=13 dirtied=2
+ Planning Time: 11.692 ms
+ Execution Time: 0.589 ms
+(8 rows)
+
+BEGIN
+SELECT 100000
+CREATE INDEX
+ANALYZE
+                                                                                                                 QUERY PLAN
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Bitmap Heap Scan on benchmark_pois  (cost=4.96..1364.68 rows=88 width=4) (actual time=0.086..0.138 rows=121 loops=1)
+   Filter: st_covers('0103000020E6100000010000000500000052B81E85EB915C40CDCCCCCCCC0C3E4052B81E85EB915C4052B81E85EB113E403333333333935C4052B81E85EB113E403333333333935C40CDCCCCCCCC0C3E4052B81E85EB915C40CDCCCCCCCC0C3E40'::geometry, geom)
+   Heap Blocks: exact=15
+   Buffers: local hit=15 read=5
+   ->  Bitmap Index Scan on benchmark_pois_gist  (cost=0.00..4.94 rows=88 width=0) (actual time=0.061..0.061 rows=121 loops=1)
+         Index Cond: (geom @ '0103000020E6100000010000000500000052B81E85EB915C40CDCCCCCCCC0C3E4052B81E85EB915C4052B81E85EB113E403333333333935C4052B81E85EB113E403333333333935C40CDCCCCCCCC0C3E4052B81E85EB915C40CDCCCCCCCC0C3E40'::geometry)
+         Buffers: local read=5
+ Planning:
+   Buffers: shared hit=14
+ Planning Time: 0.167 ms
+ Execution Time: 0.156 ms
+(11 rows)
+
+ROLLBACK

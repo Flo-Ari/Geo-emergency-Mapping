@@ -1,0 +1,34 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+*.egg-info/
+runtime/
+
+# Local credentials and editor/OS state.
+.env.*
+!.env.example
+.idea/
+.vscode/
+.DS_Store
+*.log
+
+# Keep source control small; raw rasters, downloads and acquired data stay local.
+/data/*
+!/data/README.md
+!/data/wuhan-demo.geojson
+!/data/中国行政区划_区县/
+/data/中国行政区划_区县/*
+!/data/中国行政区划_区县/中国_县.geojson
+!/data/geofetch-sources/
+
+data/geofetch-sources/**
+!data/geofetch-sources/**/
+!data/geofetch-sources/**/.gitkeep

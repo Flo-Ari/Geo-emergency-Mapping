@@ -1,0 +1,185 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.29,
+          30.6
+        ]
+      },
+      "properties": {
+        "name": "示例医院 A",
+        "category": "医院",
+        "synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.32,
+          30.57
+        ]
+      },
+      "properties": {
+        "name": "示例医院 B",
+        "category": "医院",
+        "synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.26,
+          30.62
+        ]
+      },
+      "properties": {
+        "name": "示例医院 C",
+        "category": "医院",
+        "synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.36,
+          30.54
+        ]
+      },
+      "properties": {
+        "name": "示例医院 D",
+        "category": "医院",
+        "synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.31,
+          30.6
+        ]
+      },
+      "properties": {
+        "name": "示例学校 A",
+        "category": "学校",
+        "synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.34,
+          30.56
+        ]
+      },
+      "properties": {
+        "name": "示例学校 B",
+        "category": "学校",
+        "synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.24,
+          30.59
+        ]
+      },
+      "properties": {
+        "name": "示例学校 C",
+        "category": "学校",
+        "synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.3,
+          30.53
+        ]
+      },
+      "properties": {
+        "name": "示例学校 D",
+        "category": "学校",
+        "synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.28,
+          30.56
+        ]
+      },
+      "properties": {
+        "name": "示例公园 A",
+        "category": "公园",
+        "synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.35,
+          30.61
+        ]
+      },
+      "properties": {
+        "name": "示例公园 B",
+        "category": "公园",
+        "synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.27,
+          30.65
+        ]
+      },
+      "properties": {
+        "name": "示例公园 C",
+        "category": "公园",
+        "synthetic": true
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.38,
+          30.58
+        ]
+      },
+      "properties": {
+        "name": "示例公园 D",
+        "category": "公园",
+        "synthetic": true
+      }
+    }
+  ]
+}

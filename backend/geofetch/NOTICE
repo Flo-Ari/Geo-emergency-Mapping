@@ -1,0 +1,3 @@
+Derived from basic-geoinfo-fetch, Apache-2.0. Integrated into GeoinfoAgent.
+Modified settings.py for configurable storage; jobs.py for integrated worker paths.
+Original provider notices and data attribution remain in the source files.

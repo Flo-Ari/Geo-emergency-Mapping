@@ -1,0 +1,77 @@
+name: geoinsight
+services:
+  db:
+    image: postgis/postgis:16-3.5
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-geoinsight}
+      POSTGRES_DB: ${POSTGRES_DB:-geoinsight}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Generate .env first}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  api:
+    build: ./backend
+    environment: &api-env
+      POSTGRES_HOST: db
+      POSTGRES_USER: ${POSTGRES_USER:-geoinsight}
+      POSTGRES_DB: ${POSTGRES_DB:-geoinsight}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Generate .env first}
+      GEOFETCH_ROOT: /var/lib/geoinsight/geofetch
+      ADMIN_BOUNDARIES_PATH: /data/admin/中国_县.geojson
+      ADMIN_API_TOKEN: ${ADMIN_API_TOKEN:?Generate .env first}
+    command: ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+    volumes:
+      - ./data/中国行政区划_区县:/data/admin:ro
+      - geofetchdata:/var/lib/geoinsight/geofetch
+      - ${GEOFETCH_SOURCES:-./data/geofetch-sources}:/var/lib/geoinsight/geofetch/sources:ro
+    ports:
+      - "127.0.0.1:${API_PORT:-8008}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 5s
+      timeout: 6s
+      retries: 20
+  web:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8088}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+  test-db:
+    image: postgis/postgis:16-3.5
+    profiles: [test]
+    environment:
+      POSTGRES_USER: geoinsight
+      POSTGRES_DB: geoinsight_test
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Generate .env first}
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U geoinsight -d geoinsight_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+  test:
+    build: ./backend
+    profiles: [test]
+    environment:
+      <<: *api-env
+      POSTGRES_HOST: test-db
+      POSTGRES_USER: geoinsight
+      POSTGRES_DB: geoinsight_test
+    volumes:
+      - ./data/中国行政区划_区县:/data/admin:ro
+    command: ["sh", "-c", "alembic upgrade head && pytest -q"]
+    depends_on:
+      test-db:
+        condition: service_healthy
+volumes:
+  pgdata:
+  geofetchdata:
