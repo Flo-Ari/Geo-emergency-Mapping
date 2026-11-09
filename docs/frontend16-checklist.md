@@ -21,6 +21,8 @@
 
 [底部设置](frontend16-footer.png) · [隐藏后版面](frontend16-footer-hidden.png) · [范围统计](frontend16-analysis.png)
 
+- 最终刷新定位并修复容器重建后的 Nginx 旧地址缓存；代理改为使用 Docker DNS 动态解析。范围统计代理超时与分析接口保持一致。`nginx -t` 与经 8088 前端代理的 HTTP 冒烟通过；`scripts/test-proxy.py` 在隔离网络强制切换后端 IP，验证地址刷新和原始路径/查询参数均保持正确。
+
 ## 下载与数据来源
 
 种子：[default-seed-v1](https://github.com/Flo-Ari/GeoInsight-Agent/releases/tag/default-seed-v1)。清单：`backend/seed-manifest.json`。来源、精度与年度说明：[seed-sources.md](seed-sources.md)。Docker Desktop 可运行 `DOCKER_CONTEXT=desktop-linux python3 scripts/build.py`，随后 `docker compose up -d --no-build`。
