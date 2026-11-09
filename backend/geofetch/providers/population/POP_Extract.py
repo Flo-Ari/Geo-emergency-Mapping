@@ -62,7 +62,7 @@ final_path = os.path.join(script_dir, os.path.basename(cfg.POP_URL))
 part_path = os.path.join(cache_dir, os.path.basename(cfg.POP_URL) + ".part")
 
 
-MAX_RETRIES = 20  # 网络中断自动续传的最大重试次数
+MAX_RETRIES = 4  # 网络中断自动续传的最大重试次数
 
 
 def download_pop():

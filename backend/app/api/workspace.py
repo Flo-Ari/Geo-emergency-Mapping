@@ -2,7 +2,7 @@ import hashlib
 import json
 import math
 import uuid
-from typing import Annotated
+from typing import Annotated, Literal
 from fastapi import APIRouter, HTTPException, UploadFile, File, Form, Depends, Query
 from fastapi.responses import Response
 from pydantic import Field
@@ -94,18 +94,21 @@ def admin_resolve(body:Codes):
 
 @router.get('/workspace/layers')
 def layers(db:DB):
+    from app.services.raster_assets import ensure_population
+    ensure_population(db)
     return [describe(row) for row in db.scalars(select(WorkspaceData).order_by(WorkspaceData.id))]
 
 @router.post('/workspace/ranges',status_code=201)
-def create_range(body:Area,db:DB):
+def create_range(body:Area,db:DB,used_names:Annotated[list[str]|None,Query()]=None,shape_type:Literal['rectangle','circle','polygon']|None=None):
     try:geometry=body.validated()
     except (ValueError,TypeError,KeyError) as exc:raise HTTPException(422,str(exc)) from exc
-    # Serialize naming across clients; removed layer preferences never reuse existing names.
+    # Use current workspace names so removed ranges release their automatic ordinal.
     db.execute(text('SELECT pg_advisory_xact_lock(7642081)'))
-    names=set(db.scalars(select(WorkspaceData.name)))
+    names=set(used_names) if used_names is not None else set(db.scalars(select(WorkspaceData.name)))
+    prefix={'rectangle':'矩形范围','circle':'圆形范围','polygon':'自定义范围'}.get(shape_type,'范围')
     n=1
-    while f'范围{n}' in names:n+=1
-    row,_=insert_collection(db,{'type':'FeatureCollection','features':[{'type':'Feature','geometry':geometry,'properties':{'name':f'范围{n}'}}]},f'范围{n}','地图绘制范围',uuid.uuid4().hex)
+    while f'{prefix}{n}' in names:n+=1
+    row,_=insert_collection(db,{'type':'FeatureCollection','features':[{'type':'Feature','geometry':geometry,'properties':{'name':f'{prefix}{n}'}}]},f'{prefix}{n}','地图绘制范围',uuid.uuid4().hex)
     return describe(row)
 
 @router.post('/workspace/imports',dependencies=[Depends(require_admin)])
@@ -144,6 +147,13 @@ def admin_bounds(db:DB):
 @router.get('/workspace/layers/{id}/download')
 def layer_download(id:int,db:DB):
     row=get_layer(db,id)
+    if row.payload.get('asset'):
+        from app.services.raster_assets import asset_path
+        from fastapi.responses import FileResponse
+        try:
+            path=asset_path(row)
+            return FileResponse(path,filename=row.name+path.suffix)
+        except ValueError as exc:raise HTTPException(404,str(exc)) from exc
     if row.payload.get('job'):
         from app.api.fetch import download
         return download(row.payload['job'],row.payload['file'])
@@ -169,11 +179,12 @@ def register_fetch(key:str,db:DB):
                 payload.update({**collection_meta(collection),'format':payload['format']})
             except (ValueError,TypeError,KeyError):pass
         elif path.suffix.lower() in {'.tif','.tiff'}:
-            import rasterio
-            from rasterio.warp import transform_bounds
-            with rasterio.open(path) as src:
-                if src.crs:payload['bounds']=list(transform_bounds(src.crs,'EPSG:4326',*src.bounds))
-        db.add(WorkspaceData(name=path.stem[:120],source='数据获取 · '+key,checksum=checksum,payload=payload,meta={key:payload[key] for key in ('format','has_geometry','feature_count','range','bounds') if key in payload}))
+            from app.services.raster_assets import raster_meta
+            payload.update(raster_meta(path))
+            if job.get('datasets')==['population'] or path.stem.lower().startswith(('population','pop_')):payload['raster_role']='population'
+            elif job.get('datasets')==['dem']:payload['raster_role']='elevation'
+            elif job.get('datasets')==['landcover']:payload['raster_role']='landcover'
+        db.add(WorkspaceData(name=path.stem[:120],source='数据获取 · '+key,checksum=checksum,payload=payload,meta={key:payload[key] for key in ('format','has_geometry','feature_count','range','bounds','bands','band_names','raster_role') if key in payload}))
     db.flush()
     return {'registered':True}
 
@@ -181,12 +192,11 @@ def register_fetch(key:str,db:DB):
 @router.get('/workspace/layers/{id}/preview')
 def raster_preview(id:int,db:DB,bbox:Annotated[BBox,Query()]):
     """Bounded-size WGS84 preview; the original raster remains the downloadable result."""
-    from pathlib import Path
-    from app.api.fetch import get_job
+    from app.services.raster_assets import asset_path
     row=get_layer(db,id)
-    if not row.payload.get('bounds') or not row.payload.get('job'):raise HTTPException(404,'此图层没有栅格预览')
-    job=get_job(row.payload['job']);root=Path(job['output']).resolve();name=row.payload['file'];path=(root/name).resolve()
-    if name not in job.get('files',[]) or not path.is_relative_to(root) or not path.is_file():raise HTTPException(404,'栅格文件不存在')
+    try:path=asset_path(row)
+    except ValueError as exc:raise HTTPException(404,str(exc)) from exc
+    if not row.meta.get('bounds'):raise HTTPException(404,'此图层没有栅格预览')
     return Response(make_raster_preview(str(path),path.stat().st_mtime_ns,tuple(parse_bbox(bbox))),media_type='image/png',headers={'Cache-Control':'private, max-age=3600'})
 
 
@@ -211,7 +221,14 @@ def make_raster_preview(path,modified,bounds):
         if valid.any():
             low,high=np.percentile(band.data[valid],[2,98]);high=max(high,low+1)
             gray[valid]=(np.clip((band.data[valid]-low)/(high-low),0,1)*255).astype('uint8')
-        image=np.stack([gray,gray,gray,valid.astype('uint8')*255])
+        if 'landscan-mosaic' in path:
+            positive=valid&(band.data>0)
+            intensity=np.zeros((height,width),dtype='float32')
+            if positive.any():
+                log=np.log1p(band.data[positive]);lo,hi=np.percentile(log,[2,98]);intensity[positive]=np.clip((log-lo)/max(float(hi-lo),.01),0,1)
+            colors=[np.interp(intensity,[0,.35,.7,1],ramp).astype('uint8') for ramp in ([72,72,244,205],[190,204,177,68],[254,190,76,58])]
+            alpha=np.where(positive,40+intensity*130,0).astype('uint8');image=np.stack([*colors,alpha])
+        else:image=np.stack([gray,gray,gray,valid.astype('uint8')*255])
         with MemoryFile() as output:
             with output.open(driver='PNG',width=width,height=height,count=4,dtype='uint8') as dest:dest.write(image)
             return output.read()

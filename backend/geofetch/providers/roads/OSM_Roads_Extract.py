@@ -80,7 +80,7 @@ TARGET_NAME = os.path.splitext(os.path.basename(AREA_GEOJSON))[0]
 OUT_FILENAME = cfg.OUT_FILENAME.format(TARGET_NAME=TARGET_NAME)
 
 
-MAX_RETRIES = 20  # 网络中断自动续传的最大重试次数
+MAX_RETRIES = 4  # 网络中断自动续传的最大重试次数
 _proxy = getattr(cfg, "PROXY", "").strip()
 proxies = {"http": _proxy, "https": _proxy} if _proxy else None
 HEADERS = {"User-Agent": "OSM-Roads-Extract/1.0"}

@@ -6,7 +6,7 @@ import type { Filters, Layer, Region, Result } from '../types/spatial'
 
 export interface QuerySummary {
   notificationId:number
-  kind: 'POI 筛选查询' | '多边形范围查询'
+  kind: 'POI分析' | '多边形范围查询'
   completedAt: string
   elapsed: number
   name: string
@@ -55,7 +55,7 @@ export function useWorkbench() {
       state.applied={filters:{name:filters.name,category:filters.category,dataset_id:filters.dataset_id},region}
       state.summary = {
         notificationId:notify?++notificationSequence:0,
-        kind: region ? '多边形范围查询' : 'POI 筛选查询',
+        kind: region ? '多边形范围查询' : 'POI分析',
         completedAt: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
         elapsed: Math.round(performance.now() - started),
         name: filters.name ?? '', category: filters.category ?? '',

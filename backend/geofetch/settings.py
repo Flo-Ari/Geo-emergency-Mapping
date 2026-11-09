@@ -18,7 +18,7 @@ def local_path(value: str) -> Path:
 
 CATALOG = [
     dict(id='dem', name='数字高程', english='ELEVATION', description='Copernicus GLO-30 · 30m 地形栅格', format='GeoTIFF', mode='online', area=True, size='按 1° 瓦片下载'),
-    dict(id='population', name='人口分布', english='POPULATION', description='WorldPop · 2026 中国 100m 人口栅格', format='GeoTIFF', mode='online', area=True, size='首次约 900 MB'),
+    dict(id='population', name='人口分布', english='POPULATION', description='LandScan Mosaic 2025 ambient（已挂载时优先）/ WorldPop 在线源', format='GeoTIFF', mode='online', area=True, size='本地 LandScan 按范围裁剪；无本地源时在线下载'),
     dict(id='roads', name='道路与铁路', english='TRANSPORT', description='OpenStreetMap · 道路分类与名称', format='GeoJSON', mode='online', area=True, size='全国 PBF 约 1.6 GB'),
     dict(id='medical', name='医疗设施 POI', english='HEALTHCARE', description='OpenStreetMap · 医院、诊所与其他医疗设施', format='GeoJSON', mode='online', area=True, size='复用 OSM 缓存或按范围查询'),
     dict(id='hydro', name='河流与水体', english='HYDROGRAPHY', description='OpenStreetMap · 河流、湖泊与水库', format='GeoJSON', mode='online', area=True, size='全国 PBF 约 1.6 GB'),

@@ -1,19 +1,20 @@
-# Geoinfo Mapping · 地理信息智能制图平台
+# Geoemercency Mapping · 灾害应急制图系统
 
-基于 PostGIS 的地理信息智能制图平台。支持真实 POI 导入、筛选、范围查询、专题图编辑导出、二维/三维场景、基础数据获取和可配置模型 API。未配置模型时也可完成确定性空间查询。
+基于 PostGIS 的灾害应急制图系统。支持真实 POI 导入、筛选、范围查询、专题图编辑导出、二维/三维场景、基础数据获取和可配置模型 API。未配置模型时也可完成确定性空间查询。
 
-前端通过 `package-lock.json`、后端通过 `requirements.lock` 固定已验证的依赖。
+前端通过 `package-lock.json`、后端通过 `requirements.lock` 与 `requirements-models.lock` 固定已验证的依赖。
 
 后续阶段按需求顺序推进：完整 GIS 分析 → AI Agent → 生产工程化。缓冲、最近邻、选址、服务端会话历史与 Kafka 尚未实现，不将占位 UI 当成已交付功能。
 
 ## 快速启动
 
-需要 Docker Engine / Docker Desktop、Docker Compose 和 Python 3（仅用标准库生成配置/导入示例）。不要求宿主安装 Node、PostgreSQL 或 Python 依赖。
+需要 Docker Engine / Docker Desktop、Docker Compose、Python 3 和已登录的 GitHub CLI（私有种子下载）。不要求宿主安装 Node、PostgreSQL 或 Python 依赖。
 
 ```bash
+gh auth login
 python3 scripts/init-env.py
-docker compose up --build -d
-python3 scripts/import-demo.py
+python3 scripts/build.py
+docker compose up -d --no-build
 ```
 
 `init-env.py` 仅创建不存在的 `.env`，不会覆盖原有配置。已有 `.env` 时直接跳过这一步。生成的数据库密码与管理令牌仅保存在本机 `.env`，已被 Git 忽略。
@@ -22,7 +23,7 @@ python3 scripts/import-demo.py
 - Swagger：http://localhost:8008/docs
 - 健康检查：http://localhost:8008/api/health
 
-网页加载依赖 API，底图依赖 OSM 网络访问；底图不可达时显示提示，查询结果不伪造。初次启动数据库为空，需要执行样例导入。12 个样例均是明确标注的合成测试点，不代表真实设施。
+网页加载依赖 API，底图依赖 OSM 网络访问；底图不可达时显示提示，查询结果不伪造。构建时自动下载并校验默认种子，初次启动幂等导入样例点与人口栅格登记。12 个样例均是明确标注的合成测试点，不代表真实设施。
 
 重复执行 `python3 scripts/import-demo.py` 会返回 `duplicate=true`，数据不会重复写入。文件内容相同但新名称/来源不同仍复用已有数据集；如需更新数据集，后续单独增加版本管理接口。
 
@@ -32,12 +33,13 @@ python3 scripts/import-demo.py
 
 ## 使用
 
-1. 点击左侧“POI 筛选查询”工具卡，在工作区下方显示区填写名称、类别或数据集，再点击“查询 POI”。底部输入框支持设施名称查询并保留实际反馈。
-2. 点击“绘制查询范围”，在地图点击至少三个顶点，再点击“完成范围”；自动执行真实 PostGIS 查询。
-3. 点击“查询结果”“类别统计”，在显示区查看表格或图表；表格定位按钮可在地图打开对应点位。
+1. 点击左侧“POI分析”工具卡，在工作区下方显示区填写名称、类别或数据集，再点击“查询 POI”。底部输入框支持设施名称查询并保留实际反馈。
+2. 点击“绘制范围”，选择矩形、圆形或自定义多边形；完成后自动查询并保存至“用户”图层。
+3. “查询结果”可选择面范围与其他矢量图层，计算完整原始范围内的要素数、面积和人口估算；“POI查询记录”保留分页表格。类别分类位于“POI分析”。
 4. 使用右侧工具栏定位、缩放、开关图层，以及“重置地图与筛选”。左上角智能体图标可收起面板。
 5. 点击顶栏“文件”，显示区的“导入数据”支持 UTF-8 GeoJSON Point / CSV；填写名称、来源和 `.env` 中的管理员令牌。浏览器不会持久化令牌。
-6. 文件页“专题图导出”打开版式设置，在预览中拖动、缩放地图框与图例/比例尺/指北针，设置各要素显隐、样式与底部文字，选择 PNG/JPEG/WebP 及保存文件夹后导出。
+6. 文件页“专题图导出”截取当前二、三维场景，保留镜头；在预览中拖动、缩放地图框与图例/比例尺/指北针，设置各要素显隐、样式与文字，选择 PNG/JPEG/WebP 及保存文件夹后导出。
+7. 顶部账户菜单配置模型 API，横排公司标志支持切换、编辑和删除。配置随用户保存在 PostgreSQL，支持本地身份恢复及注册绑定；登出或服务重启不会删除配置，思考参数由服务端自动协商。
 
 前端依据 Figma 重构为全屏地图、悬浮面板和工具栏；[重构说明与实测记录](docs/frontend-refactor.md)。
 
@@ -88,17 +90,17 @@ docker-compose.yml                             本地运行环境和独立测试
 - [模块原理、核心代码、面试题、改进方向与简历描述](docs/learning-phase-1.md)
 - [第一阶段初始验证结果及限制](docs/verification.md)
 - [Figma 前端重构、最新验证与代码阅读路径](docs/frontend-refactor.md)
-- [样例数据格式及许可](data/README.md)
+- [默认数据与来源](docs/default-data.md)
 
-参考：[PostGIS ST_Covers](https://postgis.net/docs/ST_Covers.html)、[GeoJSON RFC 7946](https://www.rfc-editor.org/rfc/rfc7946)、[SQLAlchemy 2 文档](https://docs.sqlalchemy.org/en/20/)、[FastAPI](https://fastapi.tiangolo.com/)、[Leaflet](https://leafletjs.com/reference.html)、[OSM 瓦片使用政策](https://operations.osmfoundation.org/policies/tiles/)。开源依赖保留上游许可证；项目代码是否公开及整体许可证由仓库所有者决定。
+参考：[PostGIS ST_Covers](https://postgis.net/docs/ST_Covers.html)、[GeoJSON RFC 7946](https://www.rfc-editor.org/rfc/rfc7946)、[SQLAlchemy 2 文档](https://docs.sqlalchemy.org/en/20/)、[FastAPI](https://fastapi.tiangolo.com/)、[Leaflet](https://leafletjs.com/reference.html)、[OSM 瓦片使用政策](https://operations.osmfoundation.org/policies/tiles/)。项目保留远端仓库的 Apache-2.0 许可证；第三方依赖和数据继续适用各自许可。
 
 ### 基础数据获取与专题图
 
-工作区“数据获取”沿用地图选区进行获取与裁剪，仅保留参数与成果下载。后端集成的提供器位于 `backend/geofetch`（Apache-2.0），结果与缓存持久化于 `geofetchdata` 卷。土地覆盖/EULUC 源 ZIP 可放入 `data/geofetch-sources`；也可用 `.env` 中 `GEOFETCH_SOURCES` 指定只读源目录。
+工作区“数据获取”沿用地图选区进行获取与裁剪，仅保留参数与成果下载。后端集成的提供器位于 `backend/geofetch`（Apache-2.0），结果与缓存持久化于 `geofetchdata` 卷。土地覆盖/EULUC 源 ZIP 可放入 `sources/geofetch`；也可用 `.env` 中 `GEOFETCH_SOURCES` 指定只读源目录。
 
-文件页“专题图导出”进入专题图设置，地图、标题、副标题、图例、指北针、比例尺、底部文字及要素符号均有“是否显示”开关。可在右侧预览拖动、缩放地图框与图例/指北针/比例尺，地图框也支持百分比位置和尺寸输入；地图以中心等比裁剪，比例尺随实际缩放重算，移动或缩放复用缓存画布。可选择指北针与比例尺样式，设置图例字体、字号、行列、背景色带与数值不透明度百分比，以及标题、副标题和底部文字的字体、字号、对齐与位置。预览支持放大和拖动文字，比例尺居中紧凑排布。支持 PNG、JPEG、WebP，必须先选择导出文件夹才能导出；不支持文件夹选择的浏览器不会启用导出。所有专题图参数按三角分组收放，格式和位置选项随设置内容滚动，颜色面板不显示颜色代码。右上头像配置模型接口（Chat Completions/Responses），密钥仅保留于当前后端浏览器会话；登出会清除此配置。
+文件页“专题图导出”进入专题图设置，地图、标题、副标题、图例、指北针、比例尺、底部文字及要素符号均有“是否显示”开关，底图图层也可单独关闭，保留数据栅格和矢量。可在右侧预览拖动、缩放地图框与图例/指北针/比例尺，地图框也支持百分比位置和尺寸输入；地图以中心等比裁剪，比例尺随实际缩放重算，移动或缩放复用缓存画布。可选择指北针与比例尺样式，设置图例字体、字号、行列、背景色带与数值不透明度百分比，以及标题、副标题和底部文字的字体、字号、对齐与位置。预览支持放大和拖动文字，比例尺居中紧凑排布。支持 PNG、JPEG、WebP，必须先选择导出文件夹才能导出；不支持文件夹选择的浏览器不会启用导出。所有专题图参数按三角分组收放，格式和位置选项随设置内容滚动，颜色面板不显示颜色代码。右上头像配置模型接口（Chat Completions/Responses），密钥仅保留于当前后端浏览器会话；登出会清除此配置。
 
-界面采用两套风格：**Flow Glass（流光玻璃）** 与 **Normal Glass（普通玻璃）**。在 `frontend/src/flow-glass.css` 调整 `--flow-glass-*` 和 `--normal-glass-*`；普通玻璃不透明度默认 60%。工作区位于显示区上方，保留查询、结果、统计和数据获取四个工具。流光玻璃已回退为轻量的路网/水系状纹理，随地图拖动平移，不再采样地图或创建隐藏 Cesium 场景；模糊由 25px 降为 17.5px。可通过 `--flow-glass-blur`、`--flow-network-opacity` 修改。普通玻璃模糊为 19.6px。流光玻璃后续用于交互控件，背景面板与关闭按钮采用普通风格；本轮未按此规则全局改动现有组件。
+界面采用两套风格：**Flow Glass（流光玻璃）** 与 **Normal Glass（普通玻璃）**。在 `frontend/src/flow-glass.css` 调整 `--flow-glass-*` 和 `--normal-glass-*`；普通玻璃不透明度默认 60%。工作区位于显示区上方，包含查询、结果、统计、数据获取、事件动态、实况与新闻、受灾区域分析七个工具。流光玻璃已回退为轻量的路网/水系状纹理，随地图拖动平移，不再采样地图或创建隐藏 Cesium 场景；模糊由 25px 降为 17.5px。可通过 `--flow-glass-blur`、`--flow-network-opacity` 修改。普通玻璃模糊为 19.6px。流光玻璃后续用于交互控件，背景面板与关闭按钮采用普通风格；本轮未按此规则全局改动现有组件。
 
 默认图层分为“默认”和“用户”，拖动图层条可调整并记住顺序。默认包含测试点、`中国行政区划_区县`、地形、六栋自建模拟武汉建筑和一个自建 glTF 地标（非真实建筑/地标）。地形仅在三维启用，接入 Esri WorldElevation3D，无需配置 Cesium ion；保留地图/高程来源署名，只隐藏 Cesium 企业徽标。
 
@@ -121,3 +123,26 @@ docker-compose.yml                             本地运行环境和独立测试
 地图工具栏提供浏览器原生全屏（与 F11 类似的显示效果）及隐藏 UI；隐藏后仅显示地图，按 Esc 恢复。智能体面板三个区域以白色横线分隔；聊天记录隐藏滚动槽，并在可滚动时显示上下三角提示，支持滚轮、键盘与点击提示滚动。
 
 滚轮按设备实际输入量逐帧线性平滑滚动，适用于参数、图层、对话、会话与弹窗；保留原生滚动条拖动、键盘滚动和地图滚轮缩放。聊天输入支持 Enter 发送、Shift+Enter 换行与自动增高，中文输入法确认候选词不发送；用户消息沿用助手消息的毛玻璃样式，底色略深。
+
+
+### 第三方资源与应急制图
+
+“默认 / 用户 / 第三方”分组区分项目基础数据、用户成果和机构 API 接入资源。默认人口栅格只读使用本机 LandScan Mosaic 2025 ambient，按视图读取；旧非默认数据已从 data 清理，见[默认数据说明](docs/default-data.md)。
+
+新增事件动态、实况与新闻、受灾区域分析。新闻接入真实来源，每分钟更新、每批 10 条连续下滑，支持来源跳转和地图聚合信息窗。实况支持三种分类、手动及智能体录入；模拟内容均注明。影像筛查输出候选受灾面、椭球面积和人口估计并自动保存用户图层，地震筛查必须有灾前影像。API、方法、数据精度和接入示例见[外部资源与分析说明](docs/external-intelligence.md)。
+
+地图新增距离/面积/三维刻度尺测量、矩形/圆形/自定义范围及应急指示符号。面积测量不生成图层；三维尺为可按 XYZ 轴拖动的目视刻度尺。采集加入静默心跳、任务时限、进程组取消和本地保存取消；人口获取优先流式裁剪本地源，减少重复下载。
+
+### 本轮交互与模型持久化
+
+名称、截图制图、符号编辑、范围预览优化、三维尺原点交互及模型用户库的实现和实测见[前端 15 验收](docs/frontend15-checklist.md)。数据库备份应同时保留 `geofetchdata/users/model-key.bin`，否则无法解密已有模型密钥。
+
+### 范围统计与可复现种子构建
+
+本版底部文字的制图者、日期、数据来源、底部说明可独立显隐，隐藏或清空会收缩相应行。范围按“圆形范围N / 自定义范围N / 矩形范围N”分别编号，已移除名称可释放编号。
+
+默认种子发布于 [default-seed-v1](https://github.com/Flo-Ari/GeoInsight-Agent/releases/tag/default-seed-v1)，由 `backend/seed-manifest.json` 固定 SHA256。`scripts/build.py` 从已登录的 `gh` 读取授权，通过 BuildKit secret 供构建过程读取；凭据不写入镜像和仓库。也可直接使用 `GITHUB_TOKEN` 环境变量构建。启动容器无需再次登录或下载，行政边界与人口栅格不再依赖开发机绝对路径。
+
+Docker Desktop 若未设为当前 context，可在构建与启动命令前加 `DOCKER_CONTEXT=desktop-linux`。离线时可使用已构建镜像；种子镜像可用 `SEED_URL` 指定，但校验值必须相同。修改种子应发布新版本及新 manifest，避免覆盖既有 v1 附件。数据来源见[种子来源](docs/seed-sources.md)，功能与实测见[前端 16 验收](docs/frontend16-checklist.md)。
+
+范围统计读取原始数据，包含相交边界，另列完全包含数；多个面先合并再算椭球面积，人口按像元覆盖比例估算。超过精算像元上限的区域会保留要素/面积结果并提示缩小人口统计范围，不将失败伪装为零人口。

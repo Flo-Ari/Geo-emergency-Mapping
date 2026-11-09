@@ -27,6 +27,16 @@ def run(dataset: str, request: dict):
     output.mkdir(parents=True, exist_ok=True)
     cache = CACHE / dataset
     cache.mkdir(parents=True, exist_ok=True)
+    if dataset == 'population' and Path(os.getenv('POPULATION_PATH','/data/population/landscan-mosaic-2025-ambient_China.tif')).is_file():
+        import rasterio
+        population=Path(os.getenv('POPULATION_PATH','/data/population/landscan-mosaic-2025-ambient_China.tif'))
+        # Crop only the requested window; never load the national image into memory.
+        geometry=json.loads(Path(request['area']).read_text())
+        if geometry.get('type')=='FeatureCollection':geometry=geometry['features'][0]['geometry']
+        if geometry.get('type')=='Feature':geometry=geometry['geometry']
+        from .processing import crop_raster
+        crop_raster(str(population),geometry,output/'population.tif')
+        return
     if dataset == 'medical':
         from .providers.medical.medical import collect
         collect(request['area'], output, cache, CACHE)

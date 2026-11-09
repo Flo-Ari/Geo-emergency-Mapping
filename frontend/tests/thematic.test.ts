@@ -44,7 +44,7 @@ it('honours visibility independently for every decoration without clearing its s
   drawThematicDecorations(ctx,options,1800,1200,['医院'],1,10)
   expect(positions).toHaveLength(5)
   expect(positions).not.toContainEqual([options.widgets[kind].x*1800,options.widgets[kind].y*1200])
-  if(kind==='footer')expect(texts.some(text=>String(text).startsWith('底图：'))).toBe(true)
+  expect(texts.some(text=>String(text).startsWith('底图：')||text==='Geoinfo Mapping')).toBe(false)
   expect(options.title).toBe(defaultThematic.title)
  }
 })
@@ -60,7 +60,7 @@ it('reuses the map bitmap when moving/resizing and omits it from the export canv
  const ctx=context(true),source=context(false)
  vi.stubGlobal('document',{createElement:()=>{const c={width:0,height:0,getContext:()=>source};created.push(c);return c}})
  try{
-  const options=structuredClone(defaultThematic);options.basemap='none'
+  const options=structuredClone(defaultThematic);options.basemap='standard';options.basemapVisible=false
   const result=await renderThematic({getContext:()=>ctx} as unknown as HTMLCanvasElement,[f],[114,30,115,31],undefined,[],options,new AbortController().signal)
   const before=sourceCalls.length,originalScale=texts.find(text=>text.includes(' · 1:'))!
   images.length=0;texts.length=0
@@ -75,4 +75,39 @@ it('reuses the map bitmap when moving/resizing and omits it from the export canv
   options.visible.map=false;images.length=0;result.repaint(options);expect(images).toHaveLength(0)
   options.visible.map=true;result.repaint(options);expect(images).toHaveLength(1)
  }finally{vi.unstubAllGlobals()}
+})
+
+it('keeps user polygons, emergency symbols and windowed rasters when only the basemap is hidden',async()=>{
+ const urls:string[]=[],sourceCalls:{name:string;args:unknown[]}[]=[],outputText:string[]=[]
+ const context=(source:boolean)=>new Proxy({}, {get:(_t,name)=>(...args:unknown[])=>{if(source)sourceCalls.push({name:String(name),args});else if(name==='fillText')outputText.push(String(args[0]));if(name==='measureText')return {width:160}},set:()=>true}) as CanvasRenderingContext2D
+ const source=context(true),output=context(false)
+ vi.stubGlobal('document',{createElement:()=>({width:0,height:0,getContext:()=>source})})
+ vi.stubGlobal('Image',class{onload?:()=>void;crossOrigin='';set src(value:string){urls.push(value);queueMicrotask(()=>this.onload?.())}})
+ try{
+  const options=structuredClone(defaultThematic);options.basemapVisible=false;options.extent='view'
+  await renderThematic({getContext:()=>output} as unknown as HTMLCanvasElement,[],[114.2,30.5,114.4,30.7],undefined,[],options,new AbortController().signal,{buildings:false,model:false,vectors:[{id:-10,name:'候选受灾区域',collection:{type:'FeatureCollection',features:[{type:'Feature',geometry:{type:'Polygon',coordinates:[[[114.2,30.5],[114.3,30.5],[114.3,30.6],[114.2,30.5]]]},properties:{}}]}}],rasters:[{id:-11,bounds:[114.2,30.5,114.4,30.7],url:'/api/workspace/layers/11/preview?bbox=114.2,30.5,114.4,30.7'}],symbols:[{id:1,kind:'arrow',coordinates:[[114.22,30.52],[114.32,30.62]]}]})
+  expect(urls).toEqual(['/api/workspace/layers/11/preview?bbox=114.2,30.5,114.4,30.7'])
+  expect(sourceCalls.some(c=>c.name==='lineTo')).toBe(true)
+  expect(sourceCalls.some(c=>c.name==='rotate')).toBe(true)
+  expect(sourceCalls.some(c=>c.name==='drawImage')).toBe(true)
+  expect(outputText).toContain('候选受灾区域')
+  expect(outputText.some(text=>text.startsWith('底图：'))).toBe(false)
+ }finally{vi.unstubAllGlobals()}
+})
+
+it('independently hides footer fields and packs remaining text without empty lines',async()=>{
+ const {footerLines}=await import('../src/thematic')
+ const {reflowFooterWidgets}=await import('../src/thematicLayout')
+ const options=structuredClone(defaultThematic);options.author='应急制图组'
+ expect(footerLines(options)).toHaveLength(4)
+ const boxes=structuredClone(options.widgets),originalBottom=boxes.map.y+boxes.map.height
+ options.footerFields.footerDate=false;options.footerFields.dataSource=false
+ expect(footerLines(options)).toEqual(['制图：应急制图组',options.footerText])
+ const packed=reflowFooterWidgets(boxes,4,2)
+ expect(packed.map.y+packed.map.height).toBeCloseTo(originalBottom+.05)
+ expect(packed.footer.y+packed.footer.height).toBeCloseTo(boxes.footer.y+boxes.footer.height)
+ const restored=reflowFooterWidgets(packed,2,4)
+ expect(restored.map.height).toBeCloseTo(boxes.map.height)
+ expect(restored.footer.height).toBeCloseTo(boxes.footer.height)
+ options.footerFields.author=false;options.footerText='';expect(footerLines(options)).toEqual([])
 })

@@ -91,7 +91,7 @@ for t in sorted(tiles):
 cache_dir = os.path.join(script_dir, cfg.CACHE_DIR)
 os.makedirs(cache_dir, exist_ok=True)
 
-MAX_RETRIES = 20  # 网络中断自动续传的最大重试次数
+MAX_RETRIES = 4  # 网络中断自动续传的最大重试次数
 
 _proxy = getattr(cfg, "PROXY", "").strip()
 proxies = {"http": _proxy, "https": _proxy} if _proxy else None

@@ -1,0 +1,20 @@
+<script setup lang="ts">
+import {computed,onBeforeUnmount,ref,watch} from 'vue'
+import {api,errorMessage} from '../api/client'
+import type {MapLayers} from '../composables/useMapLayers'
+import type {RangeAnalysisResult} from '../types/spatial'
+const props=defineProps<{layers:MapLayers}>()
+const range=ref<number>(),targets=ref<number[]>([]),population=ref<number>(),busy=ref(false),error=ref(''),result=ref<RangeAnalysisResult>()
+const sources=computed(()=>props.layers.layers.value.filter(l=>['poi','vector','buildings','model','asset-model'].includes(l.kind)&&l.id!==range.value))
+const populations=computed(()=>props.layers.layers.value.filter(l=>l.raster_role==='population'))
+let request:AbortController|undefined,version=0
+function clear(){version++;request?.abort();busy.value=false;result.value=undefined;error.value=''}
+watch(()=>JSON.stringify([range.value,population.value,targets.value,props.layers.layers.value.map(l=>l.id).sort((a,b)=>a-b)]),clear)
+watch(sources,items=>{targets.value=targets.value.filter(id=>items.some(l=>l.id===id))})
+async function analyse(){if(range.value===undefined)return;clear();busy.value=true;const current=version;request=new AbortController();try{const value=await api.rangeAnalysis({range_layer_id:range.value,target_layer_ids:targets.value,population_layer_id:population.value??null},request.signal);if(current===version)result.value=value}catch(e){if(current===version&&!request.signal.aborted)error.value=errorMessage(e)}finally{if(current===version)busy.value=false}}
+watch(()=>props.layers.rangeLayers.value.map(l=>l.id).join(','),()=>{if(range.value!==undefined&&!props.layers.rangeLayers.value.some(l=>l.id===range.value))range.value=undefined})
+onBeforeUnmount(clear)
+const number=(value:number)=>value.toLocaleString('zh-CN',{maximumFractionDigits:2})
+const area=(value:number)=>value>=1e6?`${number(value/1e6)} km²`:`${number(value)} m²`
+</script>
+<template><section class="range-analysis-panel"><p class="field-hint">按原始图层计算，不限当前地图视图。人口为人数型栅格的范围估算。</p><details :open="!result" class="range-analysis-options"><summary>范围统计参数</summary><form class="filter-form" @submit.prevent="analyse"><label>统计范围<select v-model="range" aria-label="统计范围图层"><option :value="undefined" disabled>选择图层中的面范围</option><option v-for="layer in layers.rangeLayers.value" :key="layer.id" :value="layer.id">{{ layer.name }}</option></select></label><fieldset><legend>其他要素图层</legend><label v-for="layer in sources" :key="layer.id" class="analysis-layer-option"><input v-model="targets" type="checkbox" :value="layer.id"/>{{ layer.name }}</label><p v-if="!sources.length" class="field-hint">没有可统计的矢量图层</p></fieldset><label>人口数据<select v-model="population" aria-label="统计人口栅格"><option :value="undefined">默认 · 100m人口栅格</option><option v-for="layer in populations" :key="layer.id" :value="layer.id">{{ layer.name }}</option></select></label><button class="primary-button" :disabled="range===undefined||busy">{{ busy?'正在计算…':'计算范围统计' }}</button></form></details><p v-if="error" role="alert" class="inline-error">{{ error }}</p><section v-if="result" class="range-analysis-result" aria-label="范围统计结果"><h3>{{ layers.layers.value.find(l=>l.id===result!.range_layer_id)?.name||result.range_name }}</h3><dl><dt>范围面积</dt><dd>{{ area(result.area_m2) }}</dd><dt>预计人口</dt><dd>{{ result.population===null?'暂无可用结果':`${number(result.population)} 人` }}</dd><dt v-if="result.population_coverage!==null">人口数据覆盖率</dt><dd v-if="result.population_coverage!==null">{{ number(result.population_coverage*100) }}%</dd></dl><article v-for="item in result.layers" :key="item.layer_id" class="analysis-count"><strong>{{ layers.layers.value.find(l=>l.id===item.layer_id)?.name||item.name }}</strong><span>相交要素 <b>{{ item.feature_count }}</b> 个</span><small>完全包含 {{ item.fully_within }} 个 · 范围内面面积 {{ area(item.area_m2) }}</small></article><p class="field-hint">{{ result.count_method }}</p><p class="field-hint">{{ result.population_method }}</p><p v-if="result.warning" role="status" class="inline-error">{{ result.warning }}</p></section></section></template>

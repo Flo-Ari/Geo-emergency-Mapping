@@ -84,3 +84,21 @@ it('does not load vector geometry when its extent is outside the viewport',async
   const {layers}=workspace();await layers.reload();await layers.load(-10012);await vi.runAllTimersAsync()
   expect(api.workspaceFeatures).not.toHaveBeenCalled()
 })
+
+it('starts population disabled despite old preferences, then preserves an explicit enable during reload',async()=>{
+ vi.stubGlobal('localStorage',{getItem:()=>JSON.stringify({'-10018':{visible:true}}),setItem:vi.fn()})
+ vi.mocked(api.workspaceLayers).mockResolvedValue([{id:18,name:'人口栅格',source:'LandScan',feature_count:0,imported_at:'',format:'TIF',group:'default',raster_role:'population',default_visible:true,has_geometry:false,range:false,bounds:[114.1,30.4,114.4,30.7]}])
+ const {layers}=workspace();await layers.reload();expect(layers.layers.value.find(l=>l.id===-10018)?.visible).toBe(false);expect(layers.rasterLayers.value).toEqual([])
+ layers.setVisible(-10018,true);await layers.reload();expect(layers.rasterLayers.value).toHaveLength(1)
+})
+it('removes saved rectangular geometry immediately even while a viewport request is in flight',async()=>{
+ vi.mocked(api.workspaceLayers).mockResolvedValue([{id:21,name:'范围1',source:'绘制',feature_count:1,imported_at:'',format:'GeoJSON',has_geometry:true,range:true,bounds:view.bounds}])
+ vi.mocked(api.workspaceFeatures).mockResolvedValue({type:'FeatureCollection',features:[{type:'Feature',id:1,geometry:{type:'Polygon',coordinates:[[[114.2,30.5],[114.4,30.5],[114.4,30.7],[114.2,30.7],[114.2,30.5]]]},properties:{}}]})
+ const {layers}=workspace();await layers.reload();await layers.load(-10021);expect(layers.vectorLayers.value).toHaveLength(1);layers.remove(-10021);expect(layers.vectorLayers.value).toEqual([]);expect(layers.rangeLayers.value.some(l=>l.id===-10021)).toBe(false)
+})
+
+it('starts terrain disabled even if a previous browser visit enabled it',()=>{
+ vi.stubGlobal('localStorage',{getItem:()=>JSON.stringify({'-1':{visible:true}}),setItem:vi.fn()})
+ const {layers}=workspace();expect(layers.layers.value.find(l=>l.id===-1)?.visible).toBe(false)
+ layers.setVisible(-1,true);expect(layers.layers.value.find(l=>l.id===-1)?.visible).toBe(true)
+})

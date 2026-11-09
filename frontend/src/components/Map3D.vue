@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import {frameQueue} from '../frameQueue'
+import type {MapSnapshot} from '../mapSnapshot'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Cartesian2, Cartesian3, Color, ColorMaterialProperty, ConstantProperty, GeoJsonDataSource, Rectangle, SingleTileImageryProvider, HeadingPitchRange, Matrix4, HeightReference, ArcGISTiledElevationTerrainProvider, EllipsoidTerrainProvider, ImageryLayer, Math as CesiumMath, PolygonHierarchy, PointGraphics, ScreenSpaceEventHandler, ScreenSpaceEventType, UrlTemplateImageryProvider, Viewer } from 'cesium'
+import { CallbackProperty,ArcType,Cartesian2, Cartesian3, CustomDataSource, JulianDate, Color, ColorMaterialProperty, ConstantProperty, GeoJsonDataSource, Rectangle, SingleTileImageryProvider, HeadingPitchRange, Matrix4, HeightReference, ArcGISTiledElevationTerrainProvider, EllipsoidTerrainProvider, ImageryLayer, Math as CesiumMath, PolygonHierarchy, PointGraphics, ScreenSpaceEventHandler, ScreenSpaceEventType, UrlTemplateImageryProvider, Viewer } from 'cesium'
 import 'cesium/Build/Cesium/Widgets/widgets.css'
 import type { POI, Region, VectorLayer, RasterLayer } from '../types/spatial'
 import { mapSources, heightToZoom, zoomToHeight, type Basemap, type MapPosition } from '../mapSources'
@@ -10,13 +12,35 @@ import { mapPalette } from '../theme'
 import { buildings, landmark } from '../demoLayers'
 import { closePolygon } from '../geometry'
 import AppIcon from './AppIcon.vue'
+import {mapTools3D} from '../mapTools3D'
+import {rangeCoordinates,type Coordinate,type DrawingShape,type Interaction,type MapSymbol,type Measurement} from '../mapInteractions'
+import type {ExternalResource} from '../types/external'
+import type {StoredLayer} from '../types/spatial'
 import { bindGlassDrag } from '../mapGlass'
-const props = defineProps<{ rasters:RasterLayer[]; vectors:VectorLayer[]; layerOrder:number[]; terrainVisible: boolean; buildingsVisible: boolean; modelVisible: boolean; features: POI[]; selected: number[]; basemap: Basemap; position: MapPosition; region?: Region; drawing: boolean; busy: boolean; visible?: boolean; panelOpen?: boolean }>()
-const emit = defineEmits<{ viewport:[MapViewport|null]; point: [string]; zoom: [number]; scale: [number]; position: [MapPosition]; vertices: [number]; region: [Region] }>()
+const props = defineProps<{ selectedSymbol?:number;movingSymbol?:number; reportState:import('../resourceFeed').ReportState; interaction:Interaction; pins:ExternalResource[]; symbols:MapSymbol[]; measurement?:Measurement; models:StoredLayer[]; drawingShape:DrawingShape; rasters:RasterLayer[]; vectors:VectorLayer[]; layerOrder:number[]; terrainVisible: boolean; buildingsVisible: boolean; modelVisible: boolean; features: POI[]; selected: number[]; basemap: Basemap; position: MapPosition; region?: Region; drawing: boolean; busy: boolean; visible?: boolean; panelOpen?: boolean }>()
+const emit = defineEmits<{ 'symbol-select':[number,boolean];'symbol-move':[number,Coordinate]; measure:[Coordinate[]]; symbol:[MapSymbol['kind'],Coordinate[]]; viewport:[MapViewport|null]; point: [string]; zoom: [number]; scale: [number]; position: [MapPosition]; vertices: [number]; region: [Region] }>()
+const symbolCount=ref(0)
 const canvas = ref<HTMLElement>(), error = ref(''), terrainError = ref(''), tileError = ref(false), count = ref(0)
 let viewer: Viewer | undefined, handler: ScreenSpaceEventHandler | undefined, observer: ResizeObserver | undefined
 let terrain: ArcGISTiledElevationTerrainProvider | undefined, terrainLoading = false
-let vertices: [number, number][] = []
+let tools:ReturnType<typeof mapTools3D>|undefined
+let vertices: [number, number][] = [],hover:Coordinate|undefined
+const sketchSource=new CustomDataSource('range-sketch')
+function pickGround(position:Cartesian2){if(!viewer)return;const ray=viewer.camera.getPickRay(position);return ray?viewer.scene.globe.pick(ray,viewer.scene)??viewer.camera.pickEllipsoid(position,viewer.scene.globe.ellipsoid):undefined}
+let sketchPositions:Cartesian3[]=[],sketchHierarchy=new PolygonHierarchy([]),sketchArea=false
+function renderSketch(){
+ if(!viewer)return
+ const ring=props.drawing&&props.drawingShape!=='polygon'&&vertices.length===1&&hover?rangeCoordinates([vertices[0]!,hover],props.drawingShape,48):undefined
+ sketchArea=!!ring
+ sketchPositions=(props.drawing?(ring??vertices):[]).map(c=>{const pos=Cartesian3.fromDegrees(...c),carto=viewer!.scene.globe.ellipsoid.cartesianToCartographic(pos);return Cartesian3.fromDegrees(...c,(viewer!.scene.globe.getHeight(carto)??0)+3)})
+ sketchHierarchy=new PolygonHierarchy(sketchPositions)
+ const preview=sketchSource.entities.getById('range-live-preview')
+ if(!preview)sketchSource.entities.add({id:'range-live-preview',polygon:{show:new CallbackProperty(()=>sketchArea,false),hierarchy:new CallbackProperty(()=>sketchHierarchy,false),perPositionHeight:true,arcType:ArcType.NONE,material:Color.fromCssColorString('#48BEFE').withAlpha(.15)},polyline:{show:new CallbackProperty(()=>sketchPositions.length>1,false),positions:new CallbackProperty(()=>sketchPositions,false),arcType:ArcType.NONE,width:2,material:Color.fromCssColorString(mapPalette.selection)}})
+ for(const entity of [...sketchSource.entities.values])if(entity.id.startsWith('range-vertex-')&&(!props.drawing||Number(entity.id.slice(13))>=vertices.length))sketchSource.entities.remove(entity)
+ if(props.drawing)vertices.forEach((p,i)=>{const id='range-vertex-'+i;if(!sketchSource.entities.getById(id))sketchSource.entities.add({id,position:Cartesian3.fromDegrees(...p),point:{pixelSize:8,color:Color.ORANGE,heightReference:HeightReference.CLAMP_TO_GROUND}})})
+ viewer.scene.requestRender()
+}
+const previewQueue=frameQueue<Cartesian2>(position=>{if(!props.drawing||props.drawingShape==='polygon'||vertices.length!==1)return;const p=pickGround(position);if(!p)return;const c=viewer!.scene.globe.ellipsoid.cartesianToCartographic(p);hover=[CesiumMath.toDegrees(c.longitude),CesiumMath.toDegrees(c.latitude)];renderSketch()})
 let stopGlass:(()=>void)|undefined
 function getPosition(): MapPosition {
   if (!viewer) return props.position
@@ -35,7 +59,7 @@ function emitScale() {
 }
 function setPosition(position: MapPosition) {
   if (!viewer) return
-  viewer.camera.lookAt(Cartesian3.fromDegrees(position.longitude, position.latitude), new HeadingPitchRange(0, CesiumMath.toRadians(-55), zoomToHeight(position.zoom, position.latitude, Math.max(viewer.canvas.clientWidth, viewer.canvas.clientHeight)) / Math.sin(CesiumMath.toRadians(55))))
+  viewer.camera.lookAt(Cartesian3.fromDegrees(position.longitude, position.latitude), new HeadingPitchRange(0, CesiumMath.toRadians(-45), zoomToHeight(position.zoom, position.latitude, Math.max(viewer.canvas.clientWidth, viewer.canvas.clientHeight)) / Math.sin(CesiumMath.toRadians(45))))
   viewer.camera.lookAtTransform(Matrix4.IDENTITY)
 }
 function setBasemap() {
@@ -89,12 +113,12 @@ async function renderVectors(){
     let source:GeoJsonDataSource
     try{source=await GeoJsonDataSource.load({...layer.collection,features:layer.collection.features.map(f=>({...f,id:String(f.id),properties:{...f.properties,__geoinfo_feature_id:f.id}}))},{clampToGround:true,stroke:Color.fromCssColorString(layer.id===-4?'#6b8ab1':'#159ed0'),strokeWidth:2,fill:Color.fromCssColorString('#48BEFE').withAlpha(.10),markerColor:Color.fromCssColorString('#48BEFE')})}catch{if(version===vectorVersion)error.value='部分矢量图层无法加载，请切回二维检查数据。';continue}
     if(version!==vectorVersion||current.isDestroyed())return
-    for(const entity of source.entities.values){if(props.selected.includes(Number(entity.properties?.__geoinfo_feature_id?.getValue()??entity.id))){if(entity.polygon){entity.polygon.material=new ColorMaterialProperty(Color.YELLOW.withAlpha(.65));entity.polygon.height=new ConstantProperty(2);entity.polygon.heightReference=new ConstantProperty(HeightReference.RELATIVE_TO_GROUND);entity.polygon.outlineColor=new ConstantProperty(Color.fromCssColorString('#b88800'))}if(entity.polyline){entity.polyline.material=new ColorMaterialProperty(Color.YELLOW);entity.polyline.width=new ConstantProperty(3)}if(entity.billboard){entity.billboard.show=new ConstantProperty(false);entity.point=new PointGraphics({pixelSize:14,color:Color.YELLOW,outlineColor:Color.fromCssColorString('#b88800'),outlineWidth:2,heightReference:HeightReference.CLAMP_TO_GROUND,disableDepthTestDistance:Infinity})}}}
+    for(const entity of source.entities.values){if(props.selected.includes(Number(entity.properties?.__geoinfo_feature_id?.getValue()??entity.id))){if(entity.polygon){entity.polygon.material=new ColorMaterialProperty(Color.YELLOW.withAlpha(.65));entity.polygon.height=new ConstantProperty(2);entity.polygon.heightReference=new ConstantProperty(HeightReference.RELATIVE_TO_GROUND);entity.polygon.outlineColor=new ConstantProperty(Color.fromCssColorString('#b88800'))}if(entity.polyline){entity.polyline.material=new ColorMaterialProperty(Color.YELLOW);entity.polyline.width=new ConstantProperty(3)}if(entity.billboard){entity.billboard.show=new ConstantProperty(false);entity.point=new PointGraphics({pixelSize:14,color:Color.YELLOW,outlineColor:Color.fromCssColorString('#b88800'),outlineWidth:2,heightReference:HeightReference.CLAMP_TO_GROUND,})}}}
     await current.dataSources.add(source);vectorSources.push(source)
   }
   if(!current.isDestroyed())current.scene.requestRender()
 }
-function fitExtent(bounds:[number,number,number,number]){viewer?.camera.setView({destination:Rectangle.fromDegrees(...bounds)})}
+function fitExtent(bounds:[number,number,number,number]){if(!viewer)return;const target=viewer.camera.getRectangleCameraCoordinates(Rectangle.fromDegrees(...bounds));if(!target)return;const height=viewer.scene.globe.ellipsoid.cartesianToCartographic(target).height;setPosition({longitude:(bounds[0]+bounds[2])/2,latitude:(bounds[1]+bounds[3])/2,zoom:heightToZoom(Math.max(150,height), (bounds[1]+bounds[3])/2,Math.max(viewer.canvas.clientWidth,viewer.canvas.clientHeight))})}
 function renderFeatures() {
   if (!viewer) return
   viewer.entities.removeAll()
@@ -102,16 +126,12 @@ function renderFeatures() {
   for (const feature of props.features) {
     const isSelected = selected.has(feature.id)
     const color = isSelected ? '#FFD43B' : feature.properties.category === '医院' ? mapPalette.hospital : feature.properties.category === '学校' ? mapPalette.school : mapPalette.other
-    viewer.entities.add({ id: `poi-${feature.id}`, name: feature.properties.name, position: Cartesian3.fromDegrees(feature.geometry.coordinates[0]!, feature.geometry.coordinates[1]!, 5), point: { pixelSize: isSelected ? 19 : 12, color: Color.fromCssColorString(color), outlineColor: Color.fromCssColorString(isSelected ? '#b88800' : '#ffffff'), outlineWidth: isSelected ? 3 : 2, disableDepthTestDistance: Number.POSITIVE_INFINITY } })
+    viewer.entities.add({ id: `poi-${feature.id}`, name: feature.properties.name, position: Cartesian3.fromDegrees(feature.geometry.coordinates[0]!, feature.geometry.coordinates[1]!, 5), point: { pixelSize: isSelected ? 19 : 12, color: Color.fromCssColorString(color), outlineColor: Color.fromCssColorString(isSelected ? '#b88800' : '#ffffff'), outlineWidth: isSelected ? 3 : 2, heightReference:HeightReference.CLAMP_TO_GROUND } })
   }
   if (props.buildingsVisible) for(const b of buildings) viewer.entities.add({id:`building-${b.id}`,name:`武汉模拟建筑 ${-b.id-99}`,polygon:{hierarchy:new PolygonHierarchy(Cartesian3.fromDegreesArray(b.ring.flat())),height:0,extrudedHeight:b.height,heightReference:HeightReference.CLAMP_TO_GROUND,extrudedHeightReference:HeightReference.RELATIVE_TO_GROUND,material:Color.fromCssColorString(selected.has(b.id)?'#FFD43B':'#82b8d1').withAlpha(.9),outline:true,outlineColor:Color.fromCssColorString('#e8f8ff')}})
-  if (props.modelVisible) viewer.entities.add({id:'landmark-model',name:'模拟地标三维模型',position:Cartesian3.fromDegrees(landmark.lng,landmark.lat),model:{uri:'/models/landmark.gltf',heightReference:HeightReference.CLAMP_TO_GROUND,minimumPixelSize:35,maximumScale:8,color:selected.has(landmark.id)?Color.YELLOW:Color.WHITE}})
+  if (props.modelVisible) viewer.entities.add({id:'landmark-model',name:'武汉市模拟三维模型',position:Cartesian3.fromDegrees(landmark.lng,landmark.lat),model:{uri:'/models/landmark.gltf',heightReference:HeightReference.CLAMP_TO_GROUND,minimumPixelSize:35,maximumScale:8,color:selected.has(landmark.id)?Color.YELLOW:Color.WHITE}})
   if (props.region) viewer.entities.add({ id: 'query-region', polygon: { hierarchy: new PolygonHierarchy(Cartesian3.fromDegreesArray(props.region.coordinates[0]!.flat())), material: Color.fromCssColorString('#48BEFE').withAlpha(.17), height: 1, outline: true, outlineColor: Color.fromCssColorString(mapPalette.selection) } })
-  if (vertices.length) {
-    const positions = vertices.map(([lng, lat]) => Cartesian3.fromDegrees(lng, lat, 8))
-    if (positions.length > 1) viewer.entities.add({ id: 'query-sketch', polyline: { positions, width: 3, material: Color.fromCssColorString(mapPalette.selection) } })
-    for (let i = 0; i < positions.length; i++) viewer.entities.add({ id: `vertex-${i}`, position: positions[i], point: { pixelSize: 8, color: Color.fromCssColorString(mapPalette.selection), outlineColor: Color.WHITE, outlineWidth: 2, disableDepthTestDistance: Infinity } })
-  }
+  renderSketch()
   viewer.scene.requestRender()
 }
 function fitFeatures(features: POI[]) {
@@ -127,30 +147,38 @@ function focusFeature(feature: POI) { setPosition({ longitude: feature.geometry.
 function resetView() { fitResults() }
 function zoomIn() { if (viewer) viewer.camera.zoomIn(viewer.camera.positionCartographic.height * .5) }
 function zoomOut() { if (viewer) viewer.camera.zoomOut(viewer.camera.positionCartographic.height) }
-function finish() { if (vertices.length >= 3 && !props.busy) emit('region', closePolygon(vertices)) }
-defineExpose({ fitExtent, getExtent, getPosition, fitFeatures, fitResults, focusFeature, resetView, zoomIn, zoomOut })
+function finish() { if (vertices.length >= (props.drawingShape==='polygon'?3:2) && !props.busy){emit('region',{type:'Polygon',coordinates:[rangeCoordinates(vertices,props.drawingShape)]});vertices=[];hover=undefined;count.value=0;renderFeatures()} }
+async function capture(visible=true):Promise<MapSnapshot>{if(!viewer)throw new Error('三维地图尚未就绪');const current=viewer,base=current.imageryLayers.get(0),show=base?.show;try{if(base)base.show=visible;if(!current.scene.globe.tilesLoaded)await new Promise<void>(resolve=>{const done=()=>{if(current.scene.globe.tilesLoaded){clearTimeout(timeout);current.scene.globe.tileLoadProgressEvent.removeEventListener(done);resolve()}};const timeout=setTimeout(()=>{current.scene.globe.tileLoadProgressEvent.removeEventListener(done);resolve()},6000);current.scene.globe.tileLoadProgressEvent.addEventListener(done);current.scene.requestRender()});const image=await new Promise<HTMLCanvasElement>((resolve,reject)=>{const timeout=setTimeout(()=>{remove();reject(new Error('地图截图超时，请重新截取当前视图'))},8000);const remove=current.scene.postRender.addEventListener(()=>{remove();clearTimeout(timeout);try{const photo=document.createElement('canvas');photo.width=current.canvas.width;photo.height=current.canvas.height;photo.getContext('2d')!.drawImage(current.canvas,0,0);resolve(photo)}catch(e){reject(e)}});current.scene.requestRender()});const x=current.canvas.clientWidth/2,y=current.canvas.clientHeight/2,a=pickGround(new Cartesian2(x-50,y)),b=pickGround(new Cartesian2(x+50,y));return {canvas:image,metersPerPixel:(a&&b?Cartesian3.distance(a,b)/100:1)*current.canvas.clientWidth/image.width,mode:'3d',capturedAt:new Date().toISOString()}}finally{if(base)base.show=show!;current.scene.requestRender()}}
+function finishSymbol(){const result=tools?.finishSymbol()??false;symbolCount.value=0;return result}
+defineExpose({ finishSymbol,capture, fitExtent, getExtent, getPosition, fitFeatures, fitResults, focusFeature, resetView, zoomIn, zoomOut })
 onMounted(() => {
   try {
     viewer = new Viewer(canvas.value!, { baseLayer: false, terrainProvider: new EllipsoidTerrainProvider(), baseLayerPicker: false, geocoder: false, homeButton: false, sceneModePicker: false, navigationHelpButton: false, animation: false, timeline: false, fullscreenButton: false, infoBox: false, selectionIndicator: false, msaaSamples: 1, requestRenderMode: true, maximumRenderTimeChange: Infinity, showRenderLoopErrors: false, skyBox: false, skyAtmosphere: false })
+    viewer.screenSpaceEventHandler.removeInputAction(ScreenSpaceEventType.LEFT_DOUBLE_CLICK)
     viewer.resolutionScale = Math.min(1, 1600 / Math.max(canvas.value!.clientWidth, 1))
     viewer.scene.highDynamicRange = false
     viewer.scene.backgroundColor = Color.fromCssColorString('#e8f4fc')
     viewer.scene.globe.preloadAncestors=false;viewer.scene.globe.preloadSiblings=false
     viewer.scene.globe.baseColor = Color.fromCssColorString('#d4e6f0')
     viewer.scene.screenSpaceCameraController.minimumZoomDistance = 150
-    viewer.scene.renderError.addEventListener(() => { error.value = '三维渲染暂不可用，请切回二维地图。' })
-    setBasemap(); stopGlass=bindGlassDrag(viewer.canvas); void setTerrain(); setPosition(props.position); renderFeatures(); void renderVectors(); emitScale();emitViewport()
+    viewer.scene.renderError.addEventListener((_scene,problem) => { console.error('三维场景渲染失败：'+String(problem?.stack??problem?.message??problem));error.value = '三维渲染暂不可用，请切回二维地图。' })
+    void viewer.dataSources.add(sketchSource)
+    tools=mapTools3D(viewer,()=>props,points=>emit('measure',points),(kind,points)=>emit('symbol',kind,points),(id,moving)=>emit('symbol-select',id,moving),(id,point)=>emit('symbol-move',id,point));setBasemap(); stopGlass=bindGlassDrag(viewer.canvas); void setTerrain(); setPosition(props.position); renderFeatures(); void renderVectors(); emitScale();emitViewport()
     viewer.camera.moveEnd.addEventListener(() => { emitScale();emitViewport(); const p = getPosition(); emit('position', p); emit('zoom', p.zoom); emit('point', `${p.longitude.toFixed(5)}°E, ${p.latitude.toFixed(5)}°N`) })
     handler = new ScreenSpaceEventHandler(viewer.scene.canvas)
     handler.setInputAction((e: { position: Parameters<Viewer['camera']['pickEllipsoid']>[0] }) => {
       if (!viewer) return
-      const point = viewer.camera.pickEllipsoid(e.position, viewer.scene.globe.ellipsoid)
+      if(tools?.handleClick(e.position))return
+      const point = pickGround(e.position)
       if (!point) return
       const p = viewer.scene.globe.ellipsoid.cartesianToCartographic(point)
       const lng = CesiumMath.toDegrees(p.longitude), lat = CesiumMath.toDegrees(p.latitude)
       emit('point', `${lng.toFixed(5)}°E, ${lat.toFixed(5)}°N`)
-      if (props.drawing && !props.busy && vertices.length < 999 && !vertices.some(v => v[0] === lng && v[1] === lat)) { vertices.push([lng, lat]); count.value = vertices.length; emit('vertices', count.value); renderFeatures() }
+      if(tools?.tap([lng,lat])){symbolCount.value=tools.pendingCount;return}
+      if(!props.drawing){const entity=viewer.scene.pick(e.position)?.id;if(entity?.position){const position=entity.position.getValue(JulianDate.now());if(position){const c=viewer.scene.globe.ellipsoid.cartesianToCartographic(position);tools?.openFeature(entity.name||String(entity.id),[CesiumMath.toDegrees(c.longitude),CesiumMath.toDegrees(c.latitude)],`WGS84 · ${CesiumMath.toDegrees(c.longitude).toFixed(5)}, ${CesiumMath.toDegrees(c.latitude).toFixed(5)}`);return}}}
+      if (props.drawing && !props.busy && vertices.length < 999 && !vertices.some(v => v[0] === lng && v[1] === lat)) { vertices.push([lng, lat]);if(props.drawingShape!=='polygon'&&vertices.length===2){finish();return}; count.value = vertices.length; emit('vertices', count.value); renderFeatures() }
     }, ScreenSpaceEventType.LEFT_CLICK)
+    handler.setInputAction((e:{endPosition:Cartesian2})=>{if(props.drawing&&props.drawingShape!=='polygon'&&vertices.length===1)previewQueue.push(Cartesian2.clone(e.endPosition))},ScreenSpaceEventType.MOUSE_MOVE)
     observer = new ResizeObserver(() => { if (viewer && canvas.value?.clientWidth && canvas.value.clientHeight) { viewer.resolutionScale = Math.min(1, 1600 / Math.max(canvas.value!.clientWidth, 1)); viewer.resize(); viewer.scene.requestRender(); emitScale();emitViewport() } }); observer.observe(canvas.value!)
   } catch (e) { error.value = '无法启动 Cesium 三维视图，请确认浏览器支持 WebGL，或切回二维地图。'; console.error(e) }
 })
@@ -159,7 +187,9 @@ watch(()=>[props.vectors,props.selected,props.layerOrder],()=>{void renderVector
 watch(() => [props.features, props.selected, props.region,props.buildingsVisible,props.modelVisible], renderFeatures)
 watch(() => props.basemap, setBasemap)
 watch(() => props.terrainVisible, setTerrain)
-watch(() => props.drawing, () => { vertices = []; count.value = 0; emit('vertices', 0); renderFeatures() })
-onBeforeUnmount(() => { rasterVersion++;vectorVersion++; observer?.disconnect(); handler?.destroy(); stopGlass?.(); if (viewer && !viewer.isDestroyed()) viewer.destroy() })
+watch(() => props.drawing, () => { vertices = [];hover=undefined; count.value = 0; emit('vertices', 0); renderFeatures() })
+watch(()=>[props.interaction,props.pins,props.symbols,props.measurement,props.models,props.movingSymbol],()=>{tools?.paint();symbolCount.value=tools?.pendingCount??0},{deep:true})
+watch(()=>props.drawingShape,()=>{vertices=[];count.value=0;emit('vertices',0)})
+onBeforeUnmount(() => { previewQueue.cancel();rasterVersion++;vectorVersion++; observer?.disconnect(); handler?.destroy(); stopGlass?.(); tools?.destroy(); if (viewer && !viewer.isDestroyed()) viewer.destroy() })
 </script>
-<template><div ref="canvas" class="map-canvas cesium-map" aria-label="Cesium 三维地图"></div><div v-if="error || tileError || terrainError" class="tile-warning glass" role="status">{{ error || terrainError || '影像暂不可用，三维点位仍可查看。' }}</div><div v-if="drawing" class="drawing-instruction glass" role="status"><AppIcon name="polygon" :size="17"/><span>点击地图添加顶点 <b>{{ count }} / 999</b></span><button class="primary-button" :disabled="count < 3 || busy" @click="finish">完成范围（{{ count }} 点）</button></div></template>
+<template><div ref="canvas" class="map-canvas cesium-map" aria-label="Cesium 三维地图"></div><div v-if="error || tileError || terrainError" class="tile-warning glass" role="status">{{ error || terrainError || '影像暂不可用，三维点位仍可查看。' }}</div><div v-if="drawing" class="drawing-instruction glass" role="status"><AppIcon name="polygon" :size="17"/><span>{{ drawingShape==='rectangle'?'依次点击矩形的两个对角点':drawingShape==='circle'?'依次点击圆心和半径点':'点击地图添加顶点' }} <b>{{ count }} / {{ drawingShape==='polygon'?999:2 }}</b></span><button v-if="drawingShape==='polygon'" class="primary-button" :disabled="count < (drawingShape==='polygon'?3:2) || busy" @click="finish">完成范围（{{ count }} 点）</button></div><div v-if="interaction.mode==='symbol'&&interaction.symbol==='danger'" class="drawing-instruction glass"><span>点击危险区域顶点 · {{ symbolCount }} 点</span><button class="primary-button" :disabled="symbolCount<3" @click="tools?.finishSymbol();symbolCount=0">完成危险区域</button></div></template>

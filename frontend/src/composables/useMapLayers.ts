@@ -15,19 +15,22 @@ export function useMapLayers(state:WorkbenchState){
   try{const value=JSON.parse(localStorage.getItem(KEY)??'{}');if(value&&typeof value==='object'&&!Array.isArray(value))saved=value}catch{/* Storage is optional. */}
   // The administrative layer always starts unloaded, even after an earlier manual enable.
   saved[-4]={...saved[-4],visible:false}
+  saved[-1]={...saved[-1],visible:false}
   const preferences=ref(saved),stored=ref<StoredLayer[]>([]),vectors=ref<Record<number,FeatureCollection>>({}),viewport=ref<MapViewport>()
-  const activeGroup=ref<'default'|'user'>('default'),data=ref<Record<number,POI[]>>({})
+  const activeGroup=ref<'default'|'user'|'third_party'>('default'),data=ref<Record<number,POI[]>>({})
   const errors=ref<Record<number,string>>({}),loading=ref<Record<number,boolean>>({}),limited=ref<Record<number,boolean>>({})
   const selected=ref<number[]>([]),layerMode=ref(true),tasks=useTaskMessages()
   let generation=0,timer:ReturnType<typeof setTimeout>|undefined,disposed=false
+  const populationInitialized=new Set<number>()
   const requests=new Map<number,{generation:number;controller:AbortController;promise:Promise<void>}>(),loaded=new Map<number,number>()
-  const sourceLayers=computed<WorkspaceLayer[]>(()=>[...state.layers.map(l=>({...l,group:l.group??'user',kind:'poi' as const,format:'GeoJSON'})),...demoLayers.map(l=>({...l,group:'default' as const})),...stored.value.map(l=>({...l,id:workspaceId(l.id),srid:4326,group:'user' as const,kind:l.has_geometry?'vector' as const:l.bounds?'raster' as const:'file' as const}))])
-  const layers=computed(()=>sourceLayers.value.filter(l=>!preferences.value[l.id]?.removed).map((l,index)=>({...l,name:preferences.value[l.id]?.name??l.name,visible:preferences.value[l.id]?.visible??l.id!==-4,order:preferences.value[l.id]?.order??index})).sort((a,b)=>a.order-b.order))
+  const sourceLayers=computed<WorkspaceLayer[]>(()=>[...state.layers.map(l=>({...l,group:l.group??'user',kind:'poi' as const,format:'GeoJSON'})),...demoLayers.map(l=>({...l,group:'default' as const})),...stored.value.map(l=>({...l,id:workspaceId(l.id),srid:4326,group:l.group??'user' as const,kind:l.kind??(l.has_geometry?'vector' as const:l.bounds?'raster' as const:'file' as const)}))])
+  const layers=computed(()=>sourceLayers.value.filter(l=>!preferences.value[l.id]?.removed).map((l,index)=>({...l,name:preferences.value[l.id]?.name??l.name,visible:preferences.value[l.id]?.visible??('default_visible' in l?l.default_visible??true:l.id!==-4),order:preferences.value[l.id]?.order??index})).sort((a,b)=>a.order-b.order))
   const removed=computed(()=>sourceLayers.value.filter(l=>preferences.value[l.id]?.removed))
   const activeSpatial=computed(()=>layers.value.filter(l=>l.visible&&(l.kind==='poi'||l.kind==='vector')).filter(l=>layerMode.value||l.kind!=='poi'||!state.applied?.filters.dataset_id||l.id===state.applied.filters.dataset_id).filter(l=>!l.bounds||!viewport.value||boundsOverlap(l.bounds,viewport.value.bounds)).slice(0,MAX_FEATURES))
   const features=computed(()=>!viewport.value?[]:layers.value.filter(l=>l.visible&&l.kind==='poi').flatMap(l=>data.value[l.id]??[]).filter(f=>inViewport(f.geometry.coordinates,viewport.value!.bounds)))
-  const vectorLayers=computed<VectorLayer[]>(()=>layers.value.filter(l=>l.visible&&vectors.value[l.id]).map(l=>({id:l.id,collection:vectors.value[l.id]!})))
-  const rasterLayers=computed<RasterLayer[]>(()=>!viewport.value?[]:layers.value.filter(l=>l.visible&&l.kind==='raster'&&l.bounds).flatMap(l=>intersectBounds(l.bounds!,viewport.value!.bounds).map(bounds=>({id:l.id,bounds,url:`/api/workspace/layers/${-l.id-10000}/preview?bbox=${bboxText(bounds)}`}))))
+  const vectorLayers=computed<VectorLayer[]>(()=>layers.value.filter(l=>l.visible&&vectors.value[l.id]).map(l=>({id:l.id,name:l.name,collection:vectors.value[l.id]!})))
+  const rasterLayers=computed<RasterLayer[]>(()=>!viewport.value?[]:layers.value.filter(l=>l.visible&&l.kind==='raster'&&l.bounds).flatMap(l=>intersectBounds(l.bounds!,viewport.value!.bounds).map(bounds=>({id:l.id,bounds,url:`/api/workspace/layers/${-l.id-10000}/preview?bbox=${bboxText(bounds)}&render=2`}))))
+  const modelLayers=computed(()=>layers.value.filter(l=>l.visible&&l.kind==='asset-model'&&viewport.value&&l.bounds&&boundsOverlap(l.bounds,viewport.value.bounds)).slice(0,30).map(l=>({...stored.value.find(s=>workspaceId(s.id)===l.id)!,id:l.id})))
   const rangeLayers=computed(()=>layers.value.filter(l=>l.range))
   watch(preferences,value=>{try{localStorage.setItem(KEY,JSON.stringify(value))}catch{/* Non-persistent mode. */}},{deep:true})
   function attributes(id:number):MapFeature[]{
@@ -83,16 +86,16 @@ export function useMapLayers(state:WorkbenchState){
   }
   // Names, order, task messages and pointer coordinates do not invalidate spatial queries.
   watch(()=>JSON.stringify([layers.value.filter(l=>l.visible).map(l=>[l.id,l.kind]).sort((a,b)=>Number(a[0])-Number(b[0])),layerMode.value,layerMode.value?null:state.applied]),()=>refreshWindow(),{flush:'sync'})
-  async function reload(){try{stored.value=await api.workspaceLayers();refreshWindow(0)}catch(e){errors.value[0]=errorMessage(e)}}
+  async function reload(){try{stored.value=await api.workspaceLayers();for(const l of stored.value)if(l.group==='default'&&l.raster_role==='population'&&!populationInitialized.has(l.id)){preferences.value[workspaceId(l.id)]={...preferences.value[workspaceId(l.id)],visible:false};populationInitialized.add(l.id)};refreshWindow(0)}catch(e){errors.value[0]=errorMessage(e)}}
   function update(id:number,patch:LayerPreferences){preferences.value[id]={...preferences.value[id],...patch}}
   function rename(id:number,name:string){if(name.trim())update(id,{name:name.trim().slice(0,120)})}
   function setVisible(id:number,visible:boolean){update(id,{visible})}
   function remove(id:number){update(id,{removed:true});if(state.filters.dataset_id===id)state.filters.dataset_id=undefined}
   function selectForLayer(id:number,ids:number[]){const current=new Set(attributes(id).map(f=>f.id));selected.value=[...new Set([...selected.value.filter(value=>!current.has(value)),...ids.filter(value=>current.has(value))])]}
   function reorder(from:number,to:number){const ids=layers.value.map(l=>l.id),a=ids.indexOf(from),b=ids.indexOf(to);if(a<0||b<0||a===b)return;ids.splice(a,1);ids.splice(b,0,from);ids.forEach((id,index)=>update(id,{order:index}))}
-  async function saveRange(geometry:Region){const row=await api.saveRange(geometry);stored.value.push(row);activeGroup.value='user';return workspaceId(row.id)}
+  async function saveRange(geometry:Region,shapeType:import('../mapInteractions').DrawingShape='polygon'){const row=await api.saveRange(geometry,layers.value.map(l=>l.name),shapeType);stored.value.push(row);activeGroup.value='user';return workspaceId(row.id)}
   async function bounds(id:number){if(id===-2||id===-3)return geometryBounds({type:'FeatureCollection',features:demoAttributes(id)})??null;return layers.value.find(l=>l.id===id)?.bounds??await api.layerBounds(id)}
   if(getCurrentScope())onScopeDispose(()=>{disposed=true;generation++;clearTimeout(timer);for(const request of requests.values())request.controller.abort()})
-  return {layers,removed,data,errors,loading,limited,features,selected,layerMode,load,rename,remove,selectForLayer,setVisible,reload,saveRange,attributes,reorder,activeGroup,vectorLayers,rasterLayers,rangeLayers,setViewport,viewport,bounds,restore:(id:number)=>update(id,{removed:false})}
+  return {layers,removed,data,errors,loading,limited,features,selected,layerMode,load,rename,remove,selectForLayer,setVisible,reload,saveRange,attributes,reorder,activeGroup,vectorLayers,rasterLayers,rangeLayers,modelLayers,setViewport,viewport,bounds,restore:(id:number)=>update(id,{removed:false})}
 }
 export type MapLayers=ReturnType<typeof useMapLayers>

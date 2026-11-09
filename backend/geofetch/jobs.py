@@ -14,6 +14,7 @@ from .settings import ROOT, RUNTIME
 from .progress import parse
 from .overall import DatasetProgress
 from .artifacts import publish
+from .supervisor import lines,terminate
 
 def now():
     return datetime.now(timezone.utc).isoformat()
@@ -83,10 +84,14 @@ class JobManager:
                         env = {**os.environ, 'PYTHONPATH': str(Path(__file__).resolve().parents[1]), 'PYTHONUTF8': '1', 'PYTHONUNBUFFERED': '1'}
                         proc = subprocess.Popen([sys.executable, '-u', '-m', 'geofetch.worker', str(RUNTIME / key / 'request.json'), dataset],
                                                 cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                                text=True, encoding='utf-8', errors='replace', bufsize=1,
+                                                text=True, encoding='utf-8', errors='replace', bufsize=1,start_new_session=os.name=='posix',
                                                 creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
                         self.processes[key] = proc
-                    for line in proc.stdout:
+                    def heartbeat(idle):
+                        with self.lock:
+                            job['progress']={**job.get('progress',{}),'idle_seconds':idle,'heartbeat_at':now()}
+                            self.save(job)
+                    for line in lines(proc,heartbeat,float(os.getenv('GEOFETCH_STALL_SECONDS','300')),float(os.getenv('GEOFETCH_MAX_SECONDS','3600'))):
                         update = parse(line)
                         if update is not None:
                             with self.lock:
@@ -94,6 +99,10 @@ class JobManager:
                                 self.save(job)
                         else:
                             log.write(line)
+                            if any(word in line for word in ('重试','网络中断','续传','下载中断')):
+                                with self.lock:
+                                    job['progress']={**job.get('progress',{}),'detail':line.strip()[:180]}
+                                    self.save(job)
                     proc.stdout.close()
                     code = proc.wait()
                     if code == 0 and job['status'] != 'cancelling':
@@ -125,7 +134,9 @@ class JobManager:
                 self.save(job)
         except Exception as exc:
             with self.lock:
-                job.update(status='failed', current=None, finished_at=now(), error=str(exc))
+                proc=self.processes.pop(key,None)
+                if proc:terminate(proc)
+                job.update(status='cancelled' if job['status']=='cancelling' else 'failed', current=None, finished_at=now(), error=str(exc))
                 self.save(job)
 
     def cancel(self, key):

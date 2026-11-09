@@ -17,6 +17,7 @@ const catalog = ref<FetchCatalog>(), selected = ref<string[]>([]), job = ref<Fet
 const files = ref<{name:string;bytes:number}[]>([]), downloaded=ref<string[]>([])
 const error = ref(''), loading = ref(false), submitting = ref(false), eventCodes = ref(''), eventLimit = ref(3), city = ref('')
 const saveMode=ref<'directory'|'browser'>(directoryPicker()?'directory':'browser'),directoryName=ref(''),saving=ref(false),localSaved=ref(false)
+let saveController:AbortController|undefined
 let directory:SaveDirectory|undefined, timer: ReturnType<typeof setTimeout> | undefined, disposed = false, lastProgress=-1
 const running = computed(() => submitting.value || !!job.value && ['queued','running','cancelling'].includes(job.value.status))
 const blocked=computed(()=>running.value||saving.value||job.value?.archive?.status==='running')
@@ -40,12 +41,12 @@ async function archive(){
 }
 async function saveAll(){
   if(!job.value||!files.value.length||!directory||localSaved.value)return
-  saving.value=true;tasks.publish('后台任务：正在将采集成果保存到指定文件夹…','archive')
+  saving.value=true;saveController=new AbortController();const timeout=setTimeout(()=>saveController?.abort(new Error('本地保存超时，请检查下载连接与文件夹权限后重试。')),300000);tasks.publish('后台任务：正在将采集成果保存到指定文件夹…','archive')
   try{
-    await saveFetchProducts(directory,files.value.map(file=>file.name),name=>fetch(downloadUrl(name)))
+    await saveFetchProducts(directory,files.value.map(file=>file.name),name=>fetch(downloadUrl(name),{signal:saveController!.signal}),saveController.signal)
     localSaved.value=true;await archive()
-  }catch(e){error.value=errorMessage(e);tasks.publish('后台任务：本地保存未完成，请重试','archive')}
-  finally{saving.value=false}
+  }catch(e){error.value=e instanceof DOMException&&e.name==='AbortError'?'已取消本地保存，可重试。':errorMessage(e);tasks.publish('后台任务：本地保存未完成，请重试','archive')}
+  finally{clearTimeout(timeout);saveController=undefined;saving.value=false}
 }
 async function downloadFile(name:string){
   saving.value=true;error.value=''
@@ -59,7 +60,7 @@ async function poll() {
     if(Math.floor(progress.value/10)!==lastProgress){lastProgress=Math.floor(progress.value/10);tasks.publish(`数据获取：${progress.value}%`,'fetch')}
     if (['completed','failed','cancelled','interrupted'].includes(job.value.status)) {
       if(!files.value.length)files.value = await api.fetchFiles(job.value.id)
-      if (job.value.status !== 'completed') error.value = '部分数据未能获取，请检查数据源与网络后重试。已完成的成果仍可保存。'
+      if (job.value.status !== 'completed') error.value = (job.value.error?job.value.error+'。':'')+'部分数据未能获取，请检查数据源与网络后重试。已完成的成果仍可保存。'
       if(files.value.length&&saveMode.value==='directory'&&!localSaved.value&&!saving.value)await saveAll()
       if(localSaved.value&&files.value.length&&registered!==job.value.id){await api.registerFetch(job.value.id);registered=job.value.id;emit('acquired')}
       if(job.value.archive?.status==='completed'){tasks.publish('后台任务完成：采集成果已保存至本地和数据库','archive');return}
@@ -81,7 +82,7 @@ async function start() {
 }
 function downloadUrl(name: string) { return `/api/fetch/jobs/${job.value!.id}/download/${name.split('/').map(encodeURIComponent).join('/')}` }
 onMounted(load)
-onBeforeUnmount(() => { disposed = true; clearTimeout(timer) })
+onBeforeUnmount(() => { disposed = true; clearTimeout(timer);saveController?.abort() })
 </script>
 <template>
   <div class="fetch-panel">
@@ -102,11 +103,12 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer) })
     <p v-if="directoryName" class="field-hint" :title="directoryName">已选文件夹：{{ directoryName }}</p>
     <p class="field-hint">{{ saveMode==='directory'?'成果写入所选文件夹后，自动在后台保存至数据库。':'逐个下载并确认本地保存后，再在后台留存至数据库。保存位置由浏览器下载设置或另存为对话框决定。' }}</p>
     <button v-pan-field class="primary-button fetch-start flow-glass" :disabled="!selected.length || blocked || drawing" title="进度按数据源阶段估算" @click="start"><AppIcon name="download" :size="16"/>{{ running ? `正在获取数据…… ${progress}%` : saving ? '正在保存到本地……' : '获取数据' }}</button>
+    <p v-if="running" class="field-hint" role="status">{{ job?.progress?.stage||'等待任务启动' }}<small v-if="job?.progress?.detail"> · {{ job.progress.detail }}</small><span v-if="job?.progress?.idle_seconds"> · {{ job.progress.idle_seconds }} 秒无新进度，仍在等待；连续无响应将自动停止。</span></p><button v-if="running" class="secondary-button" @click="job&&api.cancelFetch(job.id).then(value=>{job=value;void poll()}).catch(value=>error=errorMessage(value))">取消获取</button>
     <p v-if="error" class="inline-error" role="alert">{{ error }}</p>
-    <div v-if="files.length" class="fetch-products"><button v-for="file in files" :key="file.name" :disabled="saving" @click="downloadFile(file.name)"><AppIcon name="download" :size="14"/><span>{{ file.name }}</span><AppIcon v-if="downloaded.includes(file.name)||localSaved" name="check" :size="14"/></button></div>
+    <button v-if="saving&&saveController" class="secondary-button" @click="saveController.abort()">取消本地保存</button><div v-if="files.length" class="fetch-products"><button v-for="file in files" :key="file.name" :disabled="saving" @click="downloadFile(file.name)"><AppIcon name="download" :size="14"/><span>{{ file.name }}</span><AppIcon v-if="downloaded.includes(file.name)||localSaved" name="check" :size="14"/></button></div>
     <button v-if="files.length&&saveMode==='directory'&&!localSaved&&!running" class="secondary-button" :disabled="saving" @click="saveAll">重试本地保存</button>
     <button v-if="files.length&&saveMode==='browser'&&!localSaved" class="secondary-button" :disabled="downloaded.length!==files.length||saving" @click="confirmSaved">已完成本地保存，后台入库</button>
     <p v-if="job?.archive" class="fetch-archive-status" role="status">{{ job.archive.message }}<button v-if="job.archive.status==='failed'" class="secondary-button" @click="archive">重试入库</button></p>
-  <RangePicker v-if="picker" :kind="picker" :layers="layers" :selection="selection" @close="picker=undefined" @draw="emit('draw')" @choose="emit('selection',$event)"/>
+  <Teleport v-if="picker" to="#agent-panel-overlays"><RangePicker :kind="picker" :layers="layers" :selection="selection" @close="picker=undefined" @draw="emit('draw')" @choose="emit('selection',$event)"/></Teleport>
   </div>
 </template>

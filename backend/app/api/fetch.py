@@ -68,7 +68,7 @@ def create(body: FetchRequest,db:DB):
 @router.get('/jobs/{key}')
 def detail(key: str):
     job = get_job(key)
-    return {field: job.get(field) for field in ('id', 'status', 'datasets', 'completed', 'failed', 'progress', 'archive')}
+    return {field: job.get(field) for field in ('id', 'status', 'datasets', 'completed', 'failed', 'progress', 'archive','error')}
 
 @router.post('/jobs/{key}/cancel')
 def cancel(key: str):

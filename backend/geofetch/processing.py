@@ -52,3 +52,23 @@ def write(dataset, data, block_size=512):
             dataset.write(data[:, row:row+h, col:col+w], window=Window(col,row,w,h))
             done += 1
             report('写入成果', done, total, '窗口')
+
+def crop_raster(path,geometry,destination):
+    """Stream a WGS84 polygon cutout to disk in bounded windows, including large requests."""
+    import rasterio
+    from rasterio.warp import transform_geom
+    with rasterio.open(path) as src:
+        geom=transform_geom('EPSG:4326',src.crs,geometry)
+        window=geometry_window(src,[geom]);height,width=int(window.height),int(window.width)
+        profile=src.profile.copy();profile.update(driver='GTiff',width=width,height=height,transform=transform(window,src.transform),compress='deflate',tiled=True,blockxsize=256,blockysize=256,nodata=src.nodata if src.nodata is not None else 0)
+        total=math.ceil(height/512)*math.ceil(width/512);done=0
+        with rasterio.open(destination,'w',**profile) as dst:
+            report('裁剪',0,total,'窗口',force=True)
+            for row in range(0,height,512):
+                for col in range(0,width,512):
+                    h,w=min(512,height-row),min(512,width-col);current=Window(window.col_off+col,window.row_off+row,w,h)
+                    data=src.read(window=current,masked=True)
+                    outside=geometry_mask([geom],out_shape=(h,w),transform=transform(current,src.transform))
+                    data.mask=np.ma.getmaskarray(data)|outside
+                    dst.write(data.filled(profile['nodata']),window=Window(col,row,w,h));done+=1;report('裁剪',done,total,'窗口')
+        report('写入成果',1,1,'文件',force=True)

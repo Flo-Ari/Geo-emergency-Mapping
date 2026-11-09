@@ -1,7 +1,14 @@
 <script setup lang="ts">
-export type IconName = 'fullscreen' | 'fullscreen-exit' | 'eye-off' | 'terrain' | 'building' | 'model' | 'attachment' | 'user' | 'logout' | 'settings' | 'more' | 'poi' | 'agent' | 'folder' | 'map' | 'layers' | 'polygon' | 'search' | 'arrow' | 'chevron' | 'close' | 'locate' | 'plus' | 'minus' | 'reset' | 'download' | 'upload' | 'table' | 'chart' | 'info' | 'check' | 'pin'
+export type IconName = 'news' | 'event' | 'damage' | 'rescue' | 'command' | 'measure' | 'flag' | 'fullscreen' | 'fullscreen-exit' | 'eye-off' | 'terrain' | 'building' | 'model' | 'attachment' | 'user' | 'logout' | 'settings' | 'more' | 'poi' | 'agent' | 'folder' | 'map' | 'layers' | 'polygon' | 'search' | 'arrow' | 'chevron' | 'close' | 'locate' | 'plus' | 'minus' | 'reset' | 'download' | 'upload' | 'table' | 'chart' | 'info' | 'check' | 'pin'
 defineProps<{ name: IconName; size?: number }>()
 const paths: Record<IconName, string> = {
+  news:'M4 4h16v16H4z M7 8h4v4H7z M14 8h3 M14 11h3 M7 15h10 M7 18h10',
+  event:'M12 3v3 M12 18v3 M3 12h3 M18 12h3 M5.6 5.6l2.1 2.1 M16.3 16.3l2.1 2.1 M5.6 18.4l2.1-2.1 M16.3 7.7l2.1-2.1 M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8',
+  damage:'M4 21V9l8-6 8 6v12 M9 21v-5l3-3-2-3 3-3 M3 21h18',
+  rescue:'M9 3h6v6h6v6h-6v6H9v-6H3V9h6z',
+  command:'M5 21V3 M5 4h14l-3 5 3 5H5 M9 18h10',
+  measure:'M3 17L17 3l4 4L7 21z M7 13l3 3 M10 10l2 2 M13 7l3 3 M16 4l2 2',
+  flag:'M5 21V3 M5 4h14l-3 5 3 5H5',
   fullscreen: 'M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5',
   'fullscreen-exit': 'M3 8h5V3m13 5h-5V3M8 21v-5H3m13 5v-5h5',
   'eye-off': 'm3 3 18 18M9 5a12 12 0 0 1 13 7 19 19 0 0 1-4 5M6 6a19 19 0 0 0-4 6c4 7 11 9 17 5M10 10a3 3 0 0 0 4 4',

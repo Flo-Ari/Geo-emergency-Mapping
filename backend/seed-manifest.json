@@ -1,0 +1,39 @@
+{
+  "version": "default-seed-v1",
+  "repository": "Flo-Ari/GeoInsight-Agent",
+  "asset": "geoemercency-default-seed-v1.tar.gz",
+  "files": [
+    {
+      "path": "SOURCES.md",
+      "bytes": 1161,
+      "sha256": "11e4db1d3af3f5a9167587955362183fc24a95d83d5ce5b0b7d4a84ef51391ce"
+    },
+    {
+      "path": "admin/中国_县.geojson",
+      "bytes": 10006881,
+      "sha256": "91edf86abe109a1de33052977852e37f848f350d37ae069b40e0d80dcc2a97d3"
+    },
+    {
+      "path": "models/demo-models.geojson",
+      "bytes": 4565,
+      "sha256": "baf22f0ade93efcb52e3de9bc86b70016608ec2c9b5743e928d1fb9337d08a5d"
+    },
+    {
+      "path": "models/landmark.gltf",
+      "bytes": 4362,
+      "sha256": "46f496d7b5326526ddc663526edf769ea27f37de3515a299e2646f7558d1d859"
+    },
+    {
+      "path": "poi/wuhan-demo.geojson",
+      "bytes": 3423,
+      "sha256": "a61d0d3e91bbca779760da898e470b8cac4cefdcd8a4b92b1a1799244eb5e89f"
+    },
+    {
+      "path": "population/landscan-mosaic-2025-ambient_China.tif",
+      "bytes": 423702512,
+      "sha256": "3087e145b1fc57920b16ec6b57042e0dc119deb3120196699691b8b38b95cdc9"
+    }
+  ],
+  "sha256": "017d3d530b610b031b1b0d88a6136421c0cc9a166417bd25b7965f303b92ad40",
+  "bytes": 425549050
+}

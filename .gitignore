@@ -22,13 +22,10 @@ runtime/
 
 # Keep source control small; raw rasters, downloads and acquired data stay local.
 /data/*
-!/data/README.md
 !/data/wuhan-demo.geojson
 !/data/中国行政区划_区县/
 /data/中国行政区划_区县/*
 !/data/中国行政区划_区县/中国_县.geojson
-!/data/geofetch-sources/
-
-data/geofetch-sources/**
-!data/geofetch-sources/**/
-!data/geofetch-sources/**/.gitkeep
+/sources/geofetch/**
+!/sources/geofetch/**/
+!/sources/geofetch/**/.gitkeep

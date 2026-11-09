@@ -1,0 +1,7 @@
+<script setup lang="ts">
+import AppIcon from './AppIcon.vue'
+import type {ResourceType} from '../types/external'
+const props=defineProps<{type:ResourceType}>()
+const names={satellite:'遥感影像',model:'三维模型',line:'线要素',polygon:'面要素',point:'点要素',text:'文字信息'}
+</script>
+<template><div class="resource-concept" :class="type" :aria-label="`${names[props.type]}类型示意图`" title="资源类型概念图，非真实预览"><svg viewBox="0 0 120 80" aria-hidden="true"><path class="concept-grid" d="M0 20h120M0 40h120M0 60h120M20 0v80M40 0v80M60 0v80M80 0v80M100 0v80"/><g v-if="type==='satellite'"><path d="M0 65L35 20 65 55 95 10 120 35v45H0z" fill="#73b4a1"/><path d="M50 80Q90 30 120 35" stroke="#48befe" stroke-width="10" fill="none"/><circle cx="20" cy="17" r="8" fill="#e7c994"/></g><g v-else-if="type==='model'" fill="#68a4c1" stroke="#e6f8ff"><path d="M30 52V26l30-15 30 15v27L60 70z"/><path d="M30 26l30 17 30-17M60 43v27" fill="none"/></g><path v-else-if="type==='line'" d="M4 70Q30 2 56 37T116 9" stroke="#1e7fab" stroke-width="6" fill="none"/><path v-else-if="type==='polygon'" d="M18 60L27 18 70 10 104 41 80 69z" fill="#48befe66" stroke="#248faf" stroke-width="3"/><g v-else-if="type==='point'" fill="#1b8ebd"><circle cx="28" cy="25" r="6"/><circle cx="70" cy="15" r="5"/><circle cx="94" cy="50" r="7"/><circle cx="48" cy="59" r="6"/></g></svg><AppIcon v-if="type==='text'" name="news" :size="30"/><small>类型示意</small></div></template>

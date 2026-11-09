@@ -25,7 +25,7 @@ async function confirm(){
       emit('choose',{label:Object.values(checked.value).join('、'),codes:Object.keys(checked.value)})
     }else{
       if(custom.value===undefined)throw new Error('请选择一个范围图层，或在地图中绘制。')
-      if(custom.value===-4){emit('choose',{label:'中国行政区划_区县',codes:['CN']});emit('close');return}
+      if(custom.value===-4){emit('choose',{label:'2026中国行政区划',codes:['CN']});emit('close');return}
       emit('choose',{label:props.layers.layers.value.find(l=>l.id===custom.value)?.name??'自定义范围',layer_id:-custom.value-10000})
     }
     emit('close')
@@ -42,7 +42,7 @@ onMounted(async()=>{dialog.value?.focus();if(props.kind==='china'){busy.value=tr
           <p class="field-hint">选择面图层中的全部面要素作为裁剪范围。</p>
           <label v-for="layer in layers.rangeLayers.value" :key="layer.id" class="range-option"><input v-model="custom" type="radio" name="custom-range" :value="layer.id"/>{{ layer.name }}<small>GeoJSON</small></label>
           <p v-if="!layers.rangeLayers.value.length" class="empty-hint">还没有范围图层，请先绘制或导入面数据。</p>
-          <button v-pan-field class="secondary-button flow-glass range-draw" @click="emit('draw');emit('close')"><AppIcon name="polygon" :size="17"/>绘制查询范围</button>
+          <button v-pan-field class="secondary-button flow-glass range-draw" @click="emit('draw');emit('close')"><AppIcon name="polygon" :size="17"/>绘制范围</button>
         </template>
         <template v-else-if="tree">
           <p class="field-hint">区、县为同一级。可选择全国、省、市或一个及多个区县，边界来自项目本地数据。</p>

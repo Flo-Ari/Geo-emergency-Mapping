@@ -1,20 +1,26 @@
 import { buildings,landmark,demoAttributes,BUILDINGS_ID,MODEL_ID } from './demoLayers'
+import type { Geometry } from 'geojson'
+import {symbolColors,type MapSymbol} from './mapInteractions'
+import {geometryBounds} from './vectorLayers'
+import type {VectorLayer,RasterLayer,StoredLayer} from './types/spatial'
 import type { POI, Region } from './types/spatial'
 import { mapSources, type Basemap } from './mapSources'
 import { scaleDenominator, scaleText } from './scale'
 import { defaultWidgets, defaultTextStyles, constrainBox, mapPlacement, legendGrid, rgba, scaleBarLayout, type Decoration, type TextElement, type TextStyle, type Rgba, type WidgetLayout } from './thematicLayout'
-export interface ThematicScene { buildings:boolean; model:boolean }
+export interface ThematicScene { buildings:boolean; model:boolean; vectors?:VectorLayer[]; rasters?:RasterLayer[]; models?:StoredLayer[]; order?:number[]; symbols?:MapSymbol[] }
 export function sceneFeatures(scene?:ThematicScene){return [...(scene?.buildings?demoAttributes(BUILDINGS_ID):[]),...(scene?.model?demoAttributes(MODEL_ID):[])]}
 export type Bounds = [number,number,number,number]
-export interface ThematicOptions { dataSource:string; title:string; subtitle:string; author:string; layout:'landscape'|'portrait'; basemap:Basemap|'none'; extent:'features'|'view'|'region'; visible:Record<Decoration,boolean>; symbols:boolean; labels:boolean; pointSize:number; widgets:WidgetLayout; northStyle:'arrow'|'compass'|'minimal'; scaleStyle:'line'|'blocks'|'double'; legendFont:string; legendFontSize:number; legendRows:number; legendColumns:number; legendBackground:[number,number,number,number]; footerText:string; footerDate:string; textStyles:Record<TextElement,TextStyle>; scaleBackground:Rgba }
-export const defaultThematic: ThematicOptions = {dataSource:'当前工作区可见要素',title:'地理空间专题图',subtitle:'设施分布',author:'',layout:'landscape',basemap:'standard',extent:'features',visible:{map:true,title:true,subtitle:true,footer:true,legend:true,north:true,scale:true},symbols:true,labels:false,pointSize:7,widgets:defaultWidgets,northStyle:'arrow',scaleStyle:'line',legendFont:'"Microsoft YaHei",sans-serif',legendFontSize:22,legendRows:4,legendColumns:1,legendBackground:[255,255,255,.85],footerText:'坐标系：WGS84 · EPSG:4326',footerDate:new Date().toLocaleDateString('zh-CN'),textStyles:defaultTextStyles,scaleBackground:[255,255,255,.85]}
+export type FooterField = 'author'|'footerDate'|'dataSource'|'footerText'
+export function footerLines(options:ThematicOptions){return (['author','footerDate','dataSource','footerText'] as const).filter(key=>options.footerFields[key]&&options[key].trim()).map(key=>(key==='author'?'制图：':key==='dataSource'?'数据：':'')+options[key])}
+export interface ThematicOptions { footerFields:Record<FooterField,boolean>; dataSource:string; title:string; subtitle:string; author:string; layout:'landscape'|'portrait'; basemap:Basemap|'none'; extent:'features'|'view'|'region'; visible:Record<Decoration,boolean>; symbols:boolean; basemapVisible:boolean; labels:boolean; pointSize:number; widgets:WidgetLayout; northStyle:'arrow'|'compass'|'minimal'; scaleStyle:'line'|'blocks'|'double'; legendFont:string; legendFontSize:number; legendRows:number; legendColumns:number; legendBackground:[number,number,number,number]; footerText:string; footerDate:string; textStyles:Record<TextElement,TextStyle>; scaleBackground:Rgba }
+export const defaultThematic: ThematicOptions = {footerFields:{author:true,footerDate:true,dataSource:true,footerText:true},dataSource:'当前工作区可见要素',title:'地理空间专题图',subtitle:'设施分布',author:'',layout:'landscape',basemap:'standard',extent:'features',visible:{map:true,title:true,subtitle:true,footer:true,legend:true,north:true,scale:true},symbols:true,basemapVisible:true,labels:false,pointSize:7,widgets:defaultWidgets,northStyle:'arrow',scaleStyle:'line',legendFont:'"Microsoft YaHei",sans-serif',legendFontSize:22,legendRows:4,legendColumns:1,legendBackground:[255,255,255,.85],footerText:'坐标系：WGS84 · EPSG:4326',footerDate:new Date().toLocaleDateString('zh-CN'),textStyles:defaultTextStyles,scaleBackground:[255,255,255,.85]}
 const CIRCUMFERENCE = 40075016.686
 const palette = ['#238cbe','#7597b5','#c1ac7d','#9b86bb','#dc9c78','#6bbfa8','#d58eaa']
 export function project(lng:number,lat:number):[number,number] { const y=Math.max(-85.05112878,Math.min(85.05112878,lat))*Math.PI/180;return[(lng+180)/360,(1-Math.log(Math.tan(Math.PI/4+y/2))/Math.PI)/2] }
 export function unproject(x:number,y:number):[number,number] {return[x*360-180,Math.atan(Math.sinh(Math.PI*(1-2*y)))*180/Math.PI]}
-export function thematicBounds(features:POI[],view:Bounds,region:Region|undefined,extent:ThematicOptions['extent']):Bounds {
+export function thematicBounds(features:POI[],view:Bounds,region:Region|undefined,extent:ThematicOptions['extent'],extra?:Bounds):Bounds {
  if(extent==='view')return view
- const coords=extent==='region'&&region?region.coordinates.flat():features.map(f=>f.geometry.coordinates)
+ const coords=extent==='region'&&region?region.coordinates.flat():[...features.map(f=>f.geometry.coordinates),...(extra?[[extra[0],extra[1]],[extra[2],extra[3]]]:[])]
  if(!coords.length)throw new Error('没有可导出的点位或范围。')
  let west=Infinity,east=-Infinity,south=Infinity,north=-Infinity
  for(const p of coords){west=Math.min(west,p[0]!);east=Math.max(east,p[0]!);south=Math.min(south,p[1]!);north=Math.max(north,p[1]!)}
@@ -57,21 +63,49 @@ export async function renderThematic(canvas:HTMLCanvasElement,features:POI[],vie
  const x=0,y=0,mw=Math.max(1,Math.round(box.width*w)),mh=Math.max(1,Math.round(box.height*h))
  const base=document.createElement('canvas');base.width=mw;base.height=mh
  const ctx=base.getContext('2d')!
- const bounds=thematicBounds([...features,...sceneFeatures(scene)],view,region,options.extent),frame=mapFrame(bounds,mw,mh)
+ const spatialBounds=[...(scene?.vectors??[]).flatMap(l=>{const b=geometryBounds(l.collection);return b?[b]:[]}),...(scene?.rasters??[]).map(l=>l.bounds),...(scene?.models??[]).filter(l=>l.longitude!==undefined&&l.latitude!==undefined).map(l=>[l.longitude!,l.latitude!,l.longitude!,l.latitude!] as Bounds)]
+ const extra=spatialBounds.length?spatialBounds.reduce<Bounds>((a,b)=>[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])],[Infinity,Infinity,-Infinity,-Infinity]):undefined
+ const bounds=thematicBounds([...features,...sceneFeatures(scene)],view,region,options.extent,extra),frame=mapFrame(bounds,mw,mh)
  const point=(lng:number,lat:number)=>{const p=project(lng,lat);return[x+(p[0]-frame.left)/frame.dx*mw,y+(p[1]-frame.top)/frame.dy*mh]}
  ctx.save();ctx.beginPath();ctx.rect(x,y,mw,mh);ctx.clip();ctx.fillStyle='#eef4f6';ctx.fillRect(x,y,mw,mh)
- if(options.basemap!=='none'){
+ if(options.basemapVisible&&options.basemap!=='none'){
   const {n,jobs}=thematicTiles(frame,mw,options.basemap)
   let cursor=0
   await Promise.all(Array.from({length:Math.min(6,jobs.length)},async()=>{while(cursor<jobs.length){const job=jobs[cursor++]!;const img=await tile(job.url,signal);if(signal.aborted)throw new DOMException('Aborted','AbortError');ctx.drawImage(img,x+(job.tx/n-frame.left)/frame.dx*mw,y+(job.ty/n-frame.top)/frame.dy*mh,mw/frame.dx/n+1,mh/frame.dy/n+1)}}))
   if(options.basemap==='standard'){ctx.fillStyle='rgba(255,255,255,.2)';ctx.fillRect(x,y,mw,mh)}
  }
  if(signal.aborted)throw new DOMException('Aborted','AbortError')
+ const categories=options.symbols?[...new Set([...features,...sceneFeatures(scene)].map(f=>f.properties.category).concat((scene?.vectors??[]).map(l=>l.name??'矢量图层')))]:[]
+ const selectedSet=new Set(selected)
+ const assets=[...(scene?.rasters??[]).map(layer=>({id:layer.id,raster:layer,vector:undefined})),...(scene?.vectors??[]).map(layer=>({id:layer.id,raster:undefined,vector:layer}))].sort((a,b)=>(scene?.order?.indexOf(b.id)??0)-(scene?.order?.indexOf(a.id)??0))
+ function geometry(geom:Geometry,highlight:boolean,color:string){
+  if(geom.type==='GeometryCollection'){geom.geometries.forEach(g=>geometry(g,highlight,color));return}
+  if(geom.type==='MultiPolygon'){geom.coordinates.forEach(c=>geometry({type:'Polygon',coordinates:c},highlight,color));return}
+  if(geom.type==='MultiLineString'){geom.coordinates.forEach(c=>geometry({type:'LineString',coordinates:c},highlight,color));return}
+  if(geom.type==='MultiPoint'){geom.coordinates.forEach(c=>geometry({type:'Point',coordinates:c},highlight,color));return}
+  ctx.fillStyle=highlight?'#ffd43b':color+'44';ctx.strokeStyle=highlight?'#b88800':color;ctx.lineWidth=2;ctx.beginPath()
+  if(geom.type==='Point'){const p=point(geom.coordinates[0]!,geom.coordinates[1]!);ctx.arc(p[0]!,p[1]!,options.pointSize,0,Math.PI*2);ctx.fill()}
+  else if(geom.type==='LineString')geom.coordinates.forEach((c,i)=>{const p=point(c[0]!,c[1]!);if(i)ctx.lineTo(p[0]!,p[1]!);else ctx.moveTo(p[0]!,p[1]!)})
+  else {for(const ring of geom.coordinates){ring.forEach((c,i)=>{const p=point(c[0]!,c[1]!);if(i)ctx.lineTo(p[0]!,p[1]!);else ctx.moveTo(p[0]!,p[1]!)});ctx.closePath()};ctx.fill('evenodd')}
+  ctx.stroke()
+ }
+ for(const layer of assets){
+  if(layer.raster){const r=layer.raster,a=point(r.bounds[0],r.bounds[3]),b=point(r.bounds[2],r.bounds[1]),image=await tile(r.url,signal);if(signal.aborted)throw new DOMException('Aborted','AbortError');ctx.globalAlpha=.75;ctx.drawImage(image,a[0]!,a[1]!,b[0]!-a[0]!,b[1]!-a[1]!);ctx.globalAlpha=1}
+  else if(options.symbols&&layer.vector)for(const feature of layer.vector.collection.features)geometry(feature.geometry,selected.includes(Number(feature.id)),palette[categories.indexOf(layer.vector.name??'矢量图层')%palette.length]??'#159ed0')
+ }
+ if(options.symbols)for(const model of scene?.models??[]){if(model.longitude===undefined||model.latitude===undefined)continue;const p=point(model.longitude,model.latitude);ctx.fillStyle='#197fa1';ctx.fillRect(p[0]!-5,p[1]!-5,10,10)}
  if(region){ctx.beginPath();for(const ring of region.coordinates){ring.forEach((p,i)=>{const c=point(p[0],p[1]);if(!i)ctx.moveTo(c[0]!,c[1]!);else ctx.lineTo(c[0]!,c[1]!) });ctx.closePath()};ctx.fillStyle='#48befe19';ctx.fill('evenodd');ctx.strokeStyle='#2098d1';ctx.lineWidth=2;ctx.stroke()}
- const categories=options.symbols?[...new Set([...features,...sceneFeatures(scene)].map(f=>f.properties.category))].sort():[],selectedSet=new Set(selected)
  if(options.symbols&&scene?.buildings)for(const b of buildings){ctx.beginPath();b.ring.forEach((p,i)=>{const c=point(p[0]!,p[1]!);if(i)ctx.lineTo(c[0]!,c[1]!);else ctx.moveTo(c[0]!,c[1]!)});ctx.closePath();ctx.fillStyle=selectedSet.has(b.id)?'#ffd43b':palette[categories.indexOf('模拟建筑')%palette.length]!;ctx.fill();ctx.strokeStyle='#ffffff';ctx.lineWidth=2;ctx.stroke()}
  if(options.symbols&&scene?.model){const p=point(landmark.lng,landmark.lat),r=options.pointSize+4;ctx.beginPath();ctx.moveTo(p[0],p[1]-r);ctx.lineTo(p[0]+r,p[1]);ctx.lineTo(p[0],p[1]+r);ctx.lineTo(p[0]-r,p[1]);ctx.closePath();ctx.fillStyle=selectedSet.has(landmark.id)?'#ffd43b':palette[categories.indexOf('模拟模型')%palette.length]!;ctx.fill();ctx.strokeStyle='#ffffff';ctx.stroke()}
  for(const f of options.symbols?features:[]){const p=point(f.geometry.coordinates[0]!,f.geometry.coordinates[1]!);ctx.beginPath();ctx.arc(p[0]!,p[1]!,options.pointSize+(selectedSet.has(f.id)?2:0),0,Math.PI*2);ctx.fillStyle=selectedSet.has(f.id)?'#ffd43b':palette[categories.indexOf(f.properties.category)%palette.length]!;ctx.fill();ctx.strokeStyle='white';ctx.lineWidth=2;ctx.stroke();if(options.labels){ctx.font='14px "Microsoft YaHei",sans-serif';ctx.textAlign='left';ctx.lineWidth=3;ctx.strokeStyle='white';ctx.strokeText(f.properties.name,p[0]!+options.pointSize+4,p[1]!+4);ctx.fillStyle='#354c5a';ctx.fillText(f.properties.name,p[0]!+options.pointSize+4,p[1]!+4)}}
+ if(options.symbols)for(const symbol of scene?.symbols??[]){
+  const a=symbol.coordinates[0]!,b=symbol.coordinates.at(-1)!,start=point(...a),end=point(...b),color=symbolColors[symbol.kind]
+  ctx.save();ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=5
+  if(symbol.kind==='danger'){ctx.beginPath();symbol.coordinates.forEach((c,i)=>{const p=point(...c);if(i)ctx.lineTo(p[0]!,p[1]!);else ctx.moveTo(p[0]!,p[1]!)});ctx.closePath();ctx.globalAlpha=.25;ctx.fill();ctx.globalAlpha=1;ctx.setLineDash([8,5]);ctx.stroke()}
+  else if(symbol.coordinates.length>1){ctx.setLineDash(symbol.kind==='evacuation'?[12,8]:[]);ctx.beginPath();ctx.moveTo(start[0]!,start[1]!);ctx.lineTo(end[0]!,end[1]!);ctx.stroke();ctx.setLineDash([]);const angle=Math.atan2(end[1]!-start[1]!,end[0]!-start[0]!);ctx.translate(end[0]!,end[1]!);ctx.rotate(angle);ctx.beginPath();ctx.moveTo(3,0);ctx.lineTo(-18,-10);ctx.lineTo(-18,10);ctx.closePath();ctx.fill()}
+  else{ctx.fillRect(start[0]!-14,start[1]!-14,28,28);ctx.fillStyle='white';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 22px sans-serif';ctx.fillText(({rescue:'✚',command:'⚑',danger:'!',blockade:'⊘'} as Record<string,string>)[symbol.kind]??'⚑',start[0]!,start[1]!)}
+  ctx.restore()
+ }
  ctx.restore();ctx.strokeStyle='#becfd9';ctx.lineWidth=1;ctx.strokeRect(x,y,mw,mh)
  const latitude=unproject(frame.left+frame.dx/2,frame.top+frame.dy/2)[1]!,metersPerPixel=frame.dx*CIRCUMFERENCE*Math.cos(latitude*Math.PI/180)/mw
  // Moving, resizing and hiding elements reuse the map bitmap, with no tile fetches.
@@ -90,7 +124,6 @@ export async function renderThematic(canvas:HTMLCanvasElement,features:POI[],vie
 }
 
 export function drawThematicDecorations(ctx:CanvasRenderingContext2D,options:ThematicOptions,w:number,h:number,categories:string[],selectionCount:number,metersPerPixel:number){
- const m=64
  ctx.save()
  for(const kind of ['title','subtitle','footer','legend','north','scale'] as const){
   if(!options.visible[kind])continue
@@ -128,15 +161,11 @@ export function drawThematicDecorations(ctx:CanvasRenderingContext2D,options:The
    ctx.font=`${kind==='title'?'600':'400'} ${size}px ${style.font}`;ctx.fillStyle=kind==='footer'?'#536b7a':'#193c50';ctx.textAlign=align;ctx.textBaseline='middle'
    if(kind!=='footer')ctx.fillText(options[kind],tx,bh/2,bw-8)
    else{
-    const line=Math.min(bh/3,size*1.6),top=(bh-line*3)/2+line/2
-    ctx.textAlign='left';ctx.fillText(options.author?`制图：${options.author}`:'Geoinfo Mapping',4,top,bw*.58)
-    ctx.textAlign='right';ctx.fillText(options.footerDate,bw-4,top,bw*.35)
-    ctx.textAlign=align;ctx.fillText(`数据：${options.dataSource}`,tx,top+line,bw-8);ctx.fillText(options.footerText,tx,top+line*2,bw-8)
+    const lines=footerLines(options),line=Math.min(bh/Math.max(1,lines.length),size*1.6),top=(bh-line*lines.length)/2+line/2
+    lines.forEach((text,i)=>ctx.fillText(text,tx,top+line*i,bw-8))
    }
   }
   ctx.restore()
  }
- // Basemap licence attribution stays independently visible when the editable footer moves.
- if(options.visible.map&&options.basemap!=='none'){ctx.font='12px sans-serif';ctx.textAlign='left';ctx.textBaseline='alphabetic';ctx.fillStyle='#536b7a';ctx.fillText(`底图：${mapSources[options.basemap].credit}`,m,h-23,w-m*2)}
  ctx.restore()
 }

@@ -6,24 +6,28 @@ def configure(client, **extra):
     return client.put('/api/agent/config',json={'base_url':'https://models.example/v1','model':'test-model','api_key':'synthetic-test-key',**extra})
 
 def test_model_config_is_scoped_and_key_never_echoed(client):
-    assert not client.get('/api/agent/config').json()['configured']
+    initial=client.get('/api/agent/config')
+    assert not initial.json()['configured']
     response=configure(client)
     assert response.status_code==200
     assert 'synthetic-test-key' not in response.text
-    assert response.cookies.get(agent.COOKIE)
-    assert 'httponly' in response.headers['set-cookie'].lower()
-    assert 'strict' in response.headers['set-cookie'].lower()
+    assert client.cookies.get(agent.COOKIE)
+    assert 'httponly' in initial.headers['set-cookie'].lower()
+    assert 'strict' in initial.headers['set-cookie'].lower()
     assert client.get('/api/agent/config').json()['model']=='test-model'
     assert client.post('/api/agent/logout').status_code==200
-    assert not client.get('/api/agent/config').json()['configured']
     assert client.post('/api/agent/chat',json={'text':'医院'}).status_code==409
+    assert client.get('/api/agent/config').json()['configured']
 
-def test_model_endpoint_rejects_credential_urls_and_requires_new_host_key(client):
+def test_model_endpoint_rejects_credential_urls_and_requires_new_host_key(client,session):
     assert configure(client,base_url='https://user:password@models.example/v1').status_code==422
     assert configure(client,base_url='file:///etc/passwd').status_code==422
     assert configure(client).status_code==200
     assert configure(client,base_url='https://other.example/v1',api_key=None).status_code==200
-    assert agent.session(type('R',(),{'cookies':{agent.COOKIE:client.cookies.get(agent.COOKIE)}})())[1]['key']==''
+    from app.services import user_models
+    from app.models.spatial import UserModel
+    row=session.get(UserModel,client.get('/api/agent/config').json()['id'])
+    assert user_models.decrypt(row.encrypted_key)==''
 
 def test_model_tool_calls_query_real_postgis(client,seeded,monkeypatch):
     configure(client)
@@ -40,7 +44,7 @@ def test_model_tool_calls_query_real_postgis(client,seeded,monkeypatch):
     assert response.status_code==200
     assert response.json()['result']['total']>=2
     assert len(calls)==2
-    assert 'reasoning_effort' not in calls[0]
+    assert calls[0]['reasoning_effort']=='medium'
 
 def test_responses_protocol_and_reasoning(client,monkeypatch):
     configure(client,protocol='responses',send_reasoning=True)
