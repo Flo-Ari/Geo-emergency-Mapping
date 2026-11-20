@@ -81,3 +81,22 @@ def viewport_features(db,key,view):
         vertices+=count
         features.append({'type':'Feature','id':id,'properties':properties,'geometry':geometry})
     return {'type':'FeatureCollection','features':features,'total':total,'truncated':total>len(features),'bbox':list(parse_bbox(view.bbox))}
+
+
+def administrative_area(db,codes):
+    """Resolve parent/child selections with one database dissolve, without loading their polygons."""
+    from sqlalchemy import or_
+    codes=sorted(set(codes))
+    if not codes or any(c!='CN' and (len(c) not in {2,4,6} or not c.isascii() or not c.isdigit()) for c in codes):
+        raise ValueError('行政区代码不存在于本地数据中')
+    key=ensure_administrative(db)
+    column=LayerFeature.properties['code'].astext
+    available=list(db.scalars(select(column).where(LayerFeature.source==key)))
+    if any(not any(c=='CN' or value.startswith(c) for value in available) for c in codes):
+        raise ValueError('行政区代码不存在于本地数据中')
+    parents=[c for c in codes if c=='CN' or not any(p=='CN' or c.startswith(p) for p in codes if p!=c)]
+    predicate=True if 'CN' in parents else or_(*(column.startswith(c,autoescape=True) for c in parents))
+    geom=func.ST_UnaryUnion(func.ST_Collect(LayerFeature.geom))
+    raw=db.scalar(select(func.ST_AsGeoJSON(geom,17)).where(LayerFeature.source==key,predicate))
+    if not raw:raise ValueError('选择的行政范围为空')
+    return json.loads(raw)

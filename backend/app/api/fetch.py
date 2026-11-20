@@ -12,7 +12,7 @@ from app.schemas.spatial import StrictModel
 from app.api.workspace import Area, get_layer
 from app.api.routes import DB
 from app.services.layer_index import area as layer_area
-from app.services.administrative import resolve_codes
+from app.services.layer_index import administrative_area
 from geofetch.settings import CATALOG, DATA, SOURCES, RUNTIME
 from geofetch.jobs import manager
 router = APIRouter(prefix='/api/fetch', tags=['基础地理数据'])
@@ -40,7 +40,7 @@ def catalog():
 def create(body: FetchRequest,db:DB):
     try:
         if sum((bool(body.geometry),bool(body.admin_codes),body.layer_id is not None))>1:raise ValueError('请选择一种范围来源')
-        geometry = layer_area(db,get_layer(db,body.layer_id)) if body.layer_id is not None else resolve_codes(tuple(sorted(set(body.admin_codes)))) if body.admin_codes else body.geometry.validated() if body.geometry else None
+        geometry = layer_area(db,get_layer(db,body.layer_id)) if body.layer_id is not None else administrative_area(db,body.admin_codes) if body.admin_codes else body.geometry.validated() if body.geometry else None
     except (ValueError,TypeError,KeyError) as exc: raise HTTPException(422,str(exc)) from exc
     datasets = list(dict.fromkeys(body.datasets))
     if any(d != 'events' for d in datasets) and geometry is None:

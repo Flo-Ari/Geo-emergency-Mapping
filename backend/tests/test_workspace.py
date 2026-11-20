@@ -6,7 +6,34 @@ from app.models.spatial import WorkspaceData
 from app.api.workspace import insert_collection
 
 
-def test_local_administrative_tree_and_exact_parent_union(client):
+def test_drawing_types_and_independent_text_layers_persist(client):
+    point={'type':'FeatureCollection','features':[{'type':'Feature','geometry':{'type':'Point','coordinates':[114.3,30.6]},'properties':{'name':'救援车'}}]}
+    first=client.post('/api/workspace/drawings',json={'kind':'point','collection':point,'used_names':[]})
+    assert first.status_code==201 and first.json()['geometry_type']=='Point'
+    second=client.post('/api/workspace/drawings',json={'kind':'text','collection':point,'used_names':[]})
+    assert second.status_code==201 and second.json()['geometry_type']=='Text'
+    assert second.json()['group']=='user' and not second.json()['range']
+    labels=client.post('/api/workspace/labels',json={'source':-10000-first.json()['id'],'name':'救援车文字'})
+    assert labels.status_code==201 and labels.json()['annotation_source']==-10000-first.json()['id']
+    result=client.get(f"/api/workspace/layers/{labels.json()['id']}/features",params={'bbox':'114,30,115,31','zoom':14,'limit':100})
+    assert result.status_code==200 and result.json()['features'][0]['properties']['name']=='救援车'
+    assert result.json()['features'][0]['properties']['__text'] is True
+    downloaded=client.get(f"/api/workspace/layers/{labels.json()['id']}/download").json()
+    assert downloaded['type']=='FeatureCollection' and len(downloaded['features'])==1
+    assert client.get(f"/api/workspace/layers/{labels.json()['id']}/features",params={'bbox':'115,30,116,31','zoom':14,'limit':100}).json()['features']==[]
+    assert client.post('/api/workspace/drawings',json={'kind':'line','collection':point,'used_names':[]}).status_code==422
+    assert client.post('/api/workspace/labels',json={'source':-10000-second.json()['id'],'name':'无效'}).status_code==422
+
+
+def test_labels_for_poi_layers_remain_viewport_bounded(client,seeded):
+    response=client.post('/api/workspace/labels',json={'source':seeded.dataset.id if hasattr(seeded,'dataset') else seeded.id,'name':'设施文字'})
+    assert response.status_code==201
+    result=client.get(f"/api/workspace/layers/{response.json()['id']}/features",params={'bbox':'114.25,30.55,114.35,30.65','limit':100,'zoom':14})
+    assert result.status_code==200
+    assert all(114.25<=f['geometry']['coordinates'][0]<=114.35 for f in result.json()['features'])
+
+
+def test_local_administrative_tree_and_exact_parent_union(client,monkeypatch):
     root=client.get('/api/administrative/tree').json()
     assert root['name']=='中国' and len(root['children'])==34
     hubei=next(n for n in root['children'] if n['code']=='42')
@@ -24,6 +51,10 @@ def test_local_administrative_tree_and_exact_parent_union(client):
     assert expected.difference(country).area<1e-8 and expected.difference(province).area<1e-8
     assert client.post('/api/administrative/resolve',json={'codes':[]}).status_code==422
     assert client.post('/api/administrative/resolve',json={'codes':['../42']}).status_code==422
+    with monkeypatch.context() as patch:
+        patch.setattr(admin,'resolve_codes',lambda *args: (_ for _ in ()).throw(AssertionError('行政区融合不应回到 Python')))
+        sql_result=client.post('/api/administrative/resolve',json={'codes':['4201','420102']})
+        assert sql_result.status_code==200 and shape(sql_result.json()['features'][0]['geometry']).equals(expected)
 
 
 def test_ranges_have_unique_names_real_geojson_and_independent_feature_ids(client,polygon):
@@ -97,3 +128,16 @@ def test_fetched_raster_preview_is_bounded_and_does_not_replace_original(client,
     assert image.status_code==200 and image.headers['content-type']=='image/png'
     with MemoryFile(image.content) as file,file.open() as src:assert src.count==4 and max(src.width,src.height)<=768
     assert client.get(f"/api/workspace/layers/{layer['id']}/download").content==path.read_bytes()
+
+
+def test_freehand_drawing_keeps_sampled_vertices_and_uses_its_own_name_sequence(client):
+    coordinates=[[114.3,30.58],[114.301,30.581],[114.303,30.5805]]
+    collection={'type':'FeatureCollection','features':[{'type':'Feature','properties':{},'geometry':{'type':'LineString','coordinates':coordinates}}]}
+    response=client.post('/api/workspace/drawings',json={'kind':'freehand','collection':collection,'used_names':['手绘线1']})
+    assert response.status_code==201
+    layer=response.json()
+    assert layer['name']=='手绘线2' and layer['geometry_type']=='LineString' and not layer['bezier']
+    content=client.get(f"/api/workspace/layers/{layer['id']}/download").json()
+    assert content['features'][0]['geometry']['coordinates']==coordinates
+    curve=client.post('/api/workspace/drawings',json={'kind':'bezier','collection':collection,'used_names':[]})
+    assert curve.status_code==201 and curve.json()['name']=='曲线1'

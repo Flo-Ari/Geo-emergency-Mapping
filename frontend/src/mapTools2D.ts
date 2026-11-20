@@ -1,40 +1,65 @@
+import {Marker,type Map,type MapMouseEvent} from 'maplibre-gl'
+import {isNewsResource,type ReportState} from './resourceFeed'
 import {symbolCoordinates} from './symbolEditing'
 import {frameQueue} from './frameQueue'
-import L from 'leaflet'
-import type {ReportState} from './resourceFeed'
+import {MapLibreScene} from './mapLayerPaint2D'
+import {MapLibrePopup} from './mapLibrePopup'
+import {paintFeature,type PaintFeature} from './mapLibreData'
+import {layerStyle} from './layerStyle'
 import type {StoredLayer} from './types/spatial'
 import type {ExternalResource} from './types/external'
 import {reportGroups,reportPopup,symbolLabels,symbolColors,formatMeasure,type Coordinate,type Interaction,type MapSymbol,type Measurement} from './mapInteractions'
-export interface ToolProps {drawing?:boolean;selectedSymbol?:number;movingSymbol?:number;reportState:ReportState;interaction:Interaction;pins:ExternalResource[];symbols:MapSymbol[];measurement?:Measurement;models:StoredLayer[]}
-export function mapTools2D(map:L.Map,props:()=>ToolProps,onDistance:(points:Coordinate[])=>void,onSymbol:(kind:MapSymbol['kind'],points:Coordinate[])=>void,onEdit:(id:number,moving:boolean)=>void,onMove:(id:number,point:Coordinate)=>void){
- const group=L.layerGroup().addTo(map),sketch=L.layerGroup().addTo(map);const selectedReport=props().reportState;let repainting=false;let pending:Coordinate[]=[],mode=''
- const symbolLayers=new Map<number,{shape?:L.Polyline|L.Polygon;marker?:L.Marker;arrow?:HTMLElement}>();let stoppedDragging=false
- function attach(layer:L.Layer,s:MapSymbol){layer.on('click',(e:L.LeafletMouseEvent)=>{if(e.originalEvent)L.DomEvent.stopPropagation(e.originalEvent);if(props().movingSymbol===s.id)onMove(s.id,[e.latlng.lng,e.latlng.lat]);else onEdit(s.id,false)});layer.on('dblclick',(e:L.LeafletMouseEvent)=>{if(e.originalEvent)L.DomEvent.stopPropagation(e.originalEvent);onEdit(s.id,true)})}
- const moveQueue=frameQueue<Coordinate>(point=>{const id=props().movingSymbol,s=props().symbols.find(s=>s.id===id),entry=id===undefined?undefined:symbolLayers.get(id);if(!s||!entry)return;const coords=symbolCoordinates(s,point),latlngs=coords.map(c=>[c[1],c[0]] as [number,number]);entry.shape?.setLatLngs(latlngs);entry.marker?.setLatLng(latlngs.at(-1)!);if(entry.arrow){const a=map.latLngToContainerPoint(latlngs[0]!),b=map.latLngToContainerPoint(latlngs.at(-1)!);entry.arrow.style.transform=`rotate(${Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI}deg)`}})
- function mousemove(e:L.LeafletMouseEvent){if(props().movingSymbol!==undefined)moveQueue.push([e.latlng.lng,e.latlng.lat])}
- function paint(){
-  const p=props();const key=String(p.interaction.mode)+p.interaction.symbol;if(mode!==key){pending=[];sketch.clearLayers();mode=key}
-  selectedReport.sync(p.pins);repainting=true;group.clearLayers();symbolLayers.clear();const moving=p.movingSymbol!==undefined;if(moving&&map.dragging.enabled()){map.dragging.disable();stoppedDragging=true}else if(!moving&&stoppedDragging){map.dragging.enable();stoppedDragging=false};const view=map.getBounds()
-  if(p.measurement){const m=p.measurement,coords=m.coordinates.map(c=>[c[1],c[0]] as [number,number]),label=formatMeasure(m.value,p.interaction.unit,m.kind==='area');(m.kind==='area'?L.polygon(coords,{color:'#c68a23',fillOpacity:.13}):L.polyline(coords,{color:'#c68a23',weight:3})).bindTooltip(label,{permanent:true,direction:'center',className:'measure-label'}).addTo(group)}
-  for(const s of p.symbols){const coords=symbolCoordinates(s),a=coords[0]!,b=coords.at(-1)!,color=symbolColors[s.kind],scale=s.scale??1;if(!coords.some(c=>view.contains([c[1],c[0]])))continue
-   const entry:{shape?:L.Polyline|L.Polygon;marker?:L.Marker;arrow?:HTMLElement}={}
-   if(s.kind==='danger'){entry.shape=L.polygon(coords.map(c=>[c[1],c[0]]),{color,weight:p.selectedSymbol===s.id?4:2,dashArray:'6 4',fillColor:color,fillOpacity:.22,bubblingMouseEvents:false}).bindTooltip(symbolLabels[s.kind]).addTo(group);attach(entry.shape!,s)}
-   else if(coords.length===2){entry.shape=L.polyline(coords.map(c=>[c[1],c[0]]),{color,weight:5*scale,dashArray:s.kind==='evacuation'?'8 6':undefined,bubblingMouseEvents:false}).addTo(group);attach(entry.shape!,s);const aa=map.latLngToContainerPoint([a[1],a[0]]),bb=map.latLngToContainerPoint([b[1],b[0]]),node=document.createElement('span');node.textContent='➤';node.style.cssText=`color:${color};transform:rotate(${Math.atan2(bb.y-aa.y,bb.x-aa.x)*180/Math.PI}deg);display:block;font-size:${30*scale}px`;entry.arrow=node;entry.marker=L.marker([b[1],b[0]],{title:symbolLabels[s.kind],icon:L.divIcon({html:node,className:'map-symbol-arrow',iconSize:[28*scale,28*scale],iconAnchor:[14*scale,14*scale]})}).bindTooltip(symbolLabels[s.kind]).addTo(group);attach(entry.marker,s)}
-   else{const el=document.createElement('span');el.className='map-symbol-badge '+s.kind;el.textContent={rescue:'✚',command:'⚑',danger:'!',blockade:'⊘'}[s.kind as 'rescue']??'⚑';el.style.cssText=`background:${color};width:${32*scale}px;height:${32*scale}px;font-size:${20*scale}px;transform:rotate(${s.rotation??0}deg)`;entry.marker=L.marker([a[1],a[0]],{title:symbolLabels[s.kind],icon:L.divIcon({html:el,className:'map-symbol',iconSize:[32*scale,32*scale],iconAnchor:[16*scale,16*scale]})}).bindTooltip(symbolLabels[s.kind]).addTo(group);attach(entry.marker,s)}
-   symbolLayers.set(s.id,entry)
+export interface ToolProps { panelOpen?:boolean;sketch?:import('./drawing').SketchConfig;drawing?:boolean;selectedSymbol?:number;movingSymbol?:number;reportState:ReportState;interaction:Interaction;pins:ExternalResource[];symbols:MapSymbol[];measurement?:Measurement;models:StoredLayer[]}
+export function mapTools2D(map:Map,props:()=>ToolProps,popup:MapLibrePopup,onDistance:(points:Coordinate[])=>void,onSymbol:(kind:MapSymbol['kind'],points:Coordinate[])=>void,onEdit:(id:number,moving:boolean)=>void,onMove:(id:number,point:Coordinate)=>void){
+ const scene=new MapLibreScene(map,'tools'),selectedReport=props().reportState
+ let pending:Coordinate[]=[],mode='',reportMarkers:Marker[]=[],measurementLabel:Marker|undefined,destroyed=false
+ const primitive=(geometry:PaintFeature['geometry'],key:string,color:string,width=3)=>paintFeature({type:'Feature',geometry,properties:{}},key,layerStyle({stroke:color,fill:color,fillOpacity:.13,strokeWidth:width}))
+ function paintSymbols(target?:Coordinate){
+  const features:PaintFeature[]=[]
+  for(const symbol of props().symbols){const coords=symbolCoordinates(symbol,props().movingSymbol===symbol.id?target:undefined),color=symbolColors[symbol.kind],scale=symbol.scale??1,key='symbol:'+symbol.id
+   if(coords.length>1){const feature=primitive({type:'LineString',coordinates:coords},key,color,5*scale);feature.properties.__symbol=symbol.id;feature.properties.__dash=symbol.kind==='evacuation'?'dashed':'solid';features.push(feature)
+    const a=map.project(coords.at(-2)!),b=map.project(coords.at(-1)!),angle=Math.atan2(b.y-a.y,b.x-a.x),size=17*scale,point=(x:number,y:number)=>map.unproject([x,y]).toArray() as Coordinate
+    const arrow=primitive({type:'Polygon',coordinates:[[coords.at(-1)!,point(b.x-size*Math.cos(angle-.45),b.y-size*Math.sin(angle-.45)),point(b.x-size*Math.cos(angle+.45),b.y-size*Math.sin(angle+.45)),coords.at(-1)!]]},key,color,0);arrow.properties.__fillOpacity=1;arrow.properties.__symbol=symbol.id;features.push(arrow)
+   }else{const feature=primitive({type:'Point',coordinates:coords[0]!},key,color),svg=`<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><rect x="2" y="2" width="44" height="44" rx="12" fill="${color}"/><text x="24" y="34" text-anchor="middle" fill="white" font-size="34">➤</text></svg>`;Object.assign(feature.properties,{__symbol:symbol.id,__image:scene.image('data:image/svg+xml,'+encodeURIComponent(svg)),__scale:32*scale/48,__rotate:symbol.rotation??0});features.push(feature)}
   }
-  for(const model of p.models){if(model.longitude===undefined||model.latitude===undefined||!view.contains([model.latitude,model.longitude]))continue;L.marker([model.latitude,model.longitude],{icon:L.divIcon({html:'◇',className:'landmark-symbol',iconSize:[24,24]})}).bindTooltip(model.name+' · 三维模型').addTo(group)}
-  const groups=reportGroups(p.pins,c=>view.contains([c[1],c[0]])?map.latLngToContainerPoint([c[1],c[0]]):undefined)
-  for(const g of groups){const popup=reportPopup(g.items),el=document.createElement('span');el.className='report-pin '+(g.items[0]?.origin==='news'?'news':g.items[0]?.category);el.textContent=g.items.length>1?String(g.items.length):'●';const marker=L.marker([g.point[1],g.point[0]],{icon:L.divIcon({html:el,className:'report-marker',iconSize:[30,30],iconAnchor:[15,15]})}).bindPopup(popup,{maxWidth:310,maxHeight:250,autoPan:false}).addTo(group);marker.on('popupopen',()=>{if(!repainting&&!g.items.some(i=>i.id===selectedReport.current))selectedReport.toggle(g.items.map(i=>i.id))});marker.on('popupclose',()=>{if(!repainting)selectedReport.close()});if(g.items.some(i=>i.id===selectedReport.current))marker.openPopup()}
-  repainting=false
+  scene.vector('symbols',features)
+ }
+ function paintReports(){
+  if(destroyed)return
+  selectedReport.sync(props().pins)
+  const groups=reportGroups(props().pins,c=>{const p=map.project(c);return p.x>=0&&p.y>=0&&p.x<=map.getCanvas().clientWidth&&p.y<=map.getCanvas().clientHeight?p:undefined})
+  for(const marker of reportMarkers)marker.remove();reportMarkers=[]
+  let found=false
+  for(const g of groups){const el=document.createElement('button');el.type='button';el.className='report-pin '+(g.items[0]&&isNewsResource(g.items[0])?'news':g.items[0]?.category);el.textContent=g.items.length>1?String(g.items.length):'●';el.setAttribute('aria-label',g.items.length>1?`${g.items.length} 条地图信息`:g.items[0]!.name)
+   const key='report:'+g.items.map(i=>i.id).sort((a,b)=>a-b).join(','),active=g.items.some(i=>i.id===selectedReport.current);el.classList.toggle('popup-feature-open',active)
+   el.addEventListener('click',e=>{e.stopPropagation();if(props().drawing||props().sketch||props().interaction.mode)return;selectedReport.toggle(g.items.map(i=>i.id));if(selectedReport.current===undefined)popup.close();paintReports()})
+   reportMarkers.push(new Marker({element:el}).setLngLat(g.point).addTo(map))
+   if(active){found=true;popup.show(key,g.point,reportPopup(g.items),open=>{el.classList.toggle('popup-feature-open',open);if(!open){selectedReport.close();for(const m of reportMarkers)m.getElement().classList.remove('popup-feature-open')}});if(selectedReport.current===undefined)selectedReport.toggle(g.items.map(i=>i.id))}
+  }
+  if(!found&&popup.key?.startsWith('report:'))popup.close()
+ }
+ function paint(){
+  if(destroyed)return
+  const p=props(),key=String(p.interaction.mode)+p.interaction.symbol;if(mode!==key){pending=[];mode=key}
+  paintSymbols();const features:PaintFeature[]=[]
+  measurementLabel?.remove();measurementLabel=undefined
+  if(p.measurement){const m=p.measurement,coordinates=m.coordinates;features.push(primitive(m.kind==='area'?{type:'Polygon',coordinates:[[...coordinates,coordinates[0]!]]}:{type:'LineString',coordinates},'measurement','#c68a23'))
+   if(coordinates.length){const label=document.createElement('span');label.className='measure-label';label.textContent=formatMeasure(m.value,p.interaction.unit,m.kind==='area');measurementLabel=new Marker({element:label,anchor:'bottom'}).setLngLat(coordinates.at(-1)!).addTo(map)}
+  }
+  for(const [i,point] of pending.entries()){const feature=primitive({type:'Point',coordinates:point},'pending:'+i,'#f29921'),svg='<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><circle cx="8" cy="8" r="6" fill="#f29921" stroke="white" stroke-width="2"/></svg>';feature.properties.__image=scene.image('data:image/svg+xml,'+encodeURIComponent(svg));features.push(feature)}
+  scene.vector('measurements',features);scene.finish(['tools-symbols','tools-measurements']);paintReports()
  }
  function tap(point:Coordinate){const p=props();if(p.movingSymbol!==undefined){onMove(p.movingSymbol,point);return true}if(p.interaction.mode!=='distance'&&p.interaction.mode!=='symbol')return false
-  pending.push(point);sketch.clearLayers();if(p.interaction.mode==='symbol'&&p.interaction.symbol==='danger'&&pending.length>1)L.polygon(pending.map(c=>[c[1],c[0]]),{color:symbolColors.danger,fillOpacity:.15,dashArray:'5 4'}).addTo(sketch);for(const c of pending)L.circleMarker([c[1],c[0]],{radius:5,color:'#f29921'}).addTo(sketch)
-  if(p.interaction.mode==='distance'&&pending.length===2){onDistance([...pending]);pending=[];sketch.clearLayers()}
-  else if(p.interaction.mode==='symbol'&&(p.interaction.symbol==='danger'?false:pending.length===2||!['arrow','evacuation'].includes(p.interaction.symbol))){onSymbol(p.interaction.symbol,[...pending]);pending=[];sketch.clearLayers()}
-  return true
+  pending.push(point)
+  if(p.interaction.mode==='distance'&&pending.length===2){onDistance([...pending]);pending=[]}
+  else if(p.interaction.mode==='symbol'&&pending.length===2){onSymbol(p.interaction.symbol,[...pending]);pending=[]}
+  paint();return true
  }
- map.on('moveend zoomend',paint);map.on('mousemove',mousemove);paint()
- function finishSymbol(){if(props().interaction.mode==='symbol'&&props().interaction.symbol==='danger'&&pending.length>=3){onSymbol('danger',[...pending,pending[0]!]);pending=[];sketch.clearLayers();paint();return true}return false}
- return {paint,tap,finishSymbol,get pendingCount(){return pending.length},clear:()=>{pending=[];sketch.clearLayers()},destroy:()=>{moveQueue.cancel();if(stoppedDragging)map.dragging.enable();map.off('mousemove',mousemove);map.off('moveend zoomend',paint);map.removeLayer(group);map.removeLayer(sketch)}}
+ const moveQueue=frameQueue<Coordinate>(point=>paintSymbols(point))
+ function mousemove(e:MapMouseEvent){if(props().movingSymbol!==undefined)moveQueue.push(e.lngLat.toArray())}
+ function handleClick(event:MapMouseEvent,double=false){if(props().drawing||props().sketch)return false;const hit=scene.hit(event.point),id=hit?.properties.__symbol;if(id===undefined)return false;if(props().movingSymbol!==undefined)onMove(Number(id),event.lngLat.toArray());else onEdit(Number(id),double);return true}
+ function onMoveEnd(){paintSymbols();paintReports()}
+ map.on('moveend',onMoveEnd);map.on('mousemove',mousemove);paint()
+ function finishSymbol(){pending=[];paint();return false}
+ return {paint,tap,handleClick,finishSymbol,get pendingCount(){return pending.length},clear:()=>{pending=[];paint()},destroy:()=>{destroyed=true;moveQueue.cancel();map.off('mousemove',mousemove);map.off('moveend',onMoveEnd);if(popup.key?.startsWith('report:'))popup.close();for(const marker of reportMarkers)marker.remove();measurementLabel?.remove();scene.destroy()}}
 }

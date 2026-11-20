@@ -5,9 +5,16 @@ import type { FetchCatalog, FetchJob, ModelStatus } from '../types/fetch'
 import type { Filters, Layer, Region, Result, StoredLayer, ViewportCollection } from '../types/spatial'
 const http = axios.create({ baseURL: '/api', timeout: 15000 })
 export const api = {
+  platformRun:async(action:string,arguments_:object)=>(await http.post<Record<string,any>>('/agent/platform/run',{action,arguments:arguments_},{timeout:180000})).data,
+  platformPending:async()=>(await http.get<import('../platformBridge').BrowserCommand[]>('/agent/platform/commands')).data,
+  platformClaim:async(id:number)=>(await http.post(`/agent/platform/commands/${id}/claim`)).data,
+  platformComplete:async(id:number,body:object)=>(await http.post(`/agent/platform/commands/${id}/complete`,body,{timeout:60000})).data,
+  platformCreate:async(action:string,arguments_:object)=>(await http.post<{id:number}>('/agent/platform/commands',{action,arguments:arguments_})).data,
+  platformTask:async(id:number)=>(await http.get<{status:string;result:Record<string,any>}>(`/agent/platform/commands/${id}`)).data,
   externalResources:async(before?:number)=>(await http.get<ResourcePage>('/external/resources',{params:{before}})).data,
   liveReports:async(bbox:string,before?:number,signal?:AbortSignal)=>(await http.get<ResourcePage>('/external/live',{params:{bbox,before},signal})).data,
   addLive:async(body:object)=>(await http.post<ExternalResource>('/external/live',body)).data,
+  interpretInput:async(content:string,bbox:string)=>(await http.post<{record:ExternalResource|null;intent?:'news'|'other'}>('/external/interpret',{content,bbox})).data,
   interpretLive:async(content:string,bbox:string)=>(await http.post<{record:ExternalResource|null}>('/external/interpret',{content,bbox})).data.record,
   news:async(bbox:string,cursor?:string,signal?:AbortSignal)=>(await http.get<NewsPage>('/external/news',{params:{bbox,cursor},signal,timeout:60000})).data,
   disaster:async(body:object)=>(await http.post<DisasterResult>('/tools/disaster',body,{timeout:180000})).data,
@@ -21,6 +28,8 @@ export const api = {
   workspaceFeatures: async (id:number,params:{bbox:string;zoom:number;limit:number},signal?:AbortSignal) => (await http.get<ViewportCollection>(`/workspace/layers/${id}/features`,{params,signal,timeout:60000})).data,
   layerBounds: async (id:number) => (await http.get<{bounds:Bounds|null}>(id>0?`/layers/${id}/bounds`:id===-4?'/administrative/bounds':`/workspace/layers/${-id-10000}/bounds`,{timeout:60000})).data.bounds,
   saveRange: async (geometry:Region,usedNames?:string[],shapeType?:import('../mapInteractions').DrawingShape) => (await http.post<StoredLayer>('/workspace/ranges',geometry,{params:{shape_type:shapeType,...(usedNames?{used_names:usedNames.length?usedNames:['']}:{} )},paramsSerializer:{indexes:null}})).data,
+  saveDrawing: async (kind:string,collection:import('geojson').FeatureCollection,used_names:string[]) => (await http.post<StoredLayer>('/workspace/drawings',{kind,collection,used_names})).data,
+  createLabels: async (source:number,name:string,fallback?:import('geojson').FeatureCollection) => (await http.post<StoredLayer>('/workspace/labels',{source,name,fallback})).data,
   registerFetch: async (key:string) => (await http.post(`/workspace/fetch/${key}`)).data,
   uploadVectors: async (form:FormData,token:string) => (await http.post<{duplicate:boolean;dataset:StoredLayer}>('/workspace/imports',form,{headers:{Authorization:`Bearer ${token}`}})).data,
 
@@ -37,7 +46,7 @@ export const api = {
   saveModel: async (body: object) => (await http.put<ModelStatus>('/agent/config',body)).data,
   testModel: async () => (await http.post('/agent/test',{}, {timeout:35000})).data,
   logout: async () => { await http.post('/agent/logout') },
-  chat: async (body: object) => (await http.post<{text:string;resource?:ExternalResource;result?:Result;query?:{filters:Filters;geometry?:Region|null}}>('/agent/chat',body,{timeout:150000})).data,
+  chat: async (body: object) => (await http.post<{text:string;artifacts?:import('../types/workspace').ThematicArtifact[];steps?:{operation:string;ok:boolean}[];resource?:ExternalResource;news?:import('../types/external').NewsPage;result?:Result;query?:{filters:Filters;geometry?:Region|null}}>('/agent/chat',body,{timeout:600000})).data,
   health: () => http.get<{ status: string }>('/health'),
   layers: async () => (await http.get<Layer[]>('/layers')).data,
   query: async (filters: Filters, geometry?: Region,signal?:AbortSignal) => geometry

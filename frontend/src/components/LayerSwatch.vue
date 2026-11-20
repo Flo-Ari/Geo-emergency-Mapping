@@ -1,0 +1,5 @@
+<script setup lang="ts">
+import {pointIconUrl,type LayerStyle,dashPattern} from '../layerStyle'
+defineProps<{kind:string;style:LayerStyle}>()
+</script>
+<template><img v-if="kind==='point'" :src="pointIconUrl(style)" alt=""/><svg v-else viewBox="0 0 36 26" aria-hidden="true"><rect v-if="kind==='polygon'" x="5" y="4" width="26" height="18" fill="none" :stroke="style.stroke" :stroke-width="Math.min(5,style.strokeWidth)" :stroke-opacity="style.strokeOpacity" :stroke-dasharray="dashPattern(style).join(' ')"/><path v-else-if="kind==='line'" :d="style.bezier?'M3 20C10 0 24 26 33 6':'M3 14H33'" fill="none" :stroke="style.stroke" :stroke-width="Math.min(5,style.strokeWidth)" :stroke-opacity="style.strokeOpacity" :stroke-dasharray="dashPattern(style).join(' ')"/><path v-if="kind==='line'&&style.arrow" d="m27 9 7 5-7 5z" :fill="style.stroke" :fill-opacity="style.strokeOpacity"/><text v-if="!['point','line','polygon'].includes(kind)" x="18" y="20" text-anchor="middle" :fill="style.label.color" font-size="22">{{ kind==='text'?'文':'▧' }}</text></svg></template>

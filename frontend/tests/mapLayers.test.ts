@@ -17,6 +17,25 @@ function workspace(ready=true){
 beforeEach(()=>{vi.useFakeTimers();vi.resetAllMocks();vi.mocked(api.query).mockResolvedValue(response([feature(1),feature(2)]));vi.mocked(api.workspaceLayers).mockResolvedValue([])})
 afterEach(()=>{scopes.splice(0).forEach(s=>s.stop());vi.useRealTimers();vi.unstubAllGlobals()})
 describe('viewport-only map layers',()=>{
+  it('keeps agent drawings in memory, independent of existing layer styles and persistent storage',async()=>{
+    const storage={getItem:()=>null,setItem:vi.fn()};vi.stubGlobal('localStorage',storage)
+    const {layers}=workspace();const original=JSON.stringify(layers.layers.value.find(l=>l.id===1)?.style)
+    const id=layers.addTemporary('point',{type:'FeatureCollection',features:[feature(8)]},'临时救援点',{icon:'rescue'} as any)
+    layers.rename(id,'临时新名称');await layers.load(id);await nextTick();await vi.runAllTimersAsync()
+    expect(layers.vectorLayers.value.find(l=>l.id===id)?.collection.features).toHaveLength(1)
+    expect(api.workspaceFeatures).not.toHaveBeenCalled()
+    expect(JSON.stringify(layers.layers.value.find(l=>l.id===1)?.style)).toBe(original)
+    expect(storage.setItem.mock.calls.every(([,raw])=>!String(raw).includes(String(id)))).toBe(true)
+    const reopened=workspace();expect(reopened.layers.layers.value.some(l=>l.temporary)).toBe(false)
+    layers.clearTemporary();expect(layers.layers.value.some(l=>l.temporary)).toBe(false)
+  })
+  it('moves layer rows in stacking order without fetching geometry again',async()=>{
+    const {layers}=workspace();await vi.runAllTimersAsync();vi.mocked(api.query).mockClear()
+    layers.reorder(-2,1);await nextTick();expect(layers.layers.value.findIndex(l=>l.id===-2)).toBeLessThan(layers.layers.value.findIndex(l=>l.id===1))
+    layers.reorder(1,-2);await nextTick();expect(layers.layers.value.findIndex(l=>l.id===1)).toBeLessThan(layers.layers.value.findIndex(l=>l.id===-2))
+    expect(api.query).not.toHaveBeenCalled()
+  })
+
   it('does not request geometry before a viewport exists, and never preloads the administrative layer',async()=>{
     const {layers}=workspace(false);await layers.reload();await layers.load(1);await vi.runAllTimersAsync()
     expect(api.query).not.toHaveBeenCalled();expect(api.administrativeFeatures).not.toHaveBeenCalled()

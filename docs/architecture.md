@@ -8,7 +8,7 @@
 
 ```mermaid
 flowchart LR
-    U[用户] --> V[Vue 3 / Element Plus / Leaflet / ECharts]
+    U[用户] --> V[Vue 3 / Element Plus / MapLibre + Cesium / ECharts]
     V --> N[Nginx 同源 /api 代理]
     N --> F[FastAPI / Pydantic 参数校验]
     F --> S[业务服务 / SQLAlchemy 2 参数化查询]
@@ -34,7 +34,7 @@ flowchart LR
 
 ## 技术选型与取舍
 
-- **Leaflet**：第一阶段只有点图层与少量查询几何，学习成本低；采用简单的点击选点/完成范围交互，不引入绘图插件。大量矢量瓦片场景可改 MapLibre。
+- **MapLibre GL JS**：二维视图已迁移为 WebGL 引擎。按可视范围读取 GeoJSON，工作区每个图层使用独立原生数据源和 fill/line/symbol 图层，栅格使用 image source；保持用户图层顺序、样式、绘制、测量及地图弹窗。三维视图仍使用 Cesium。两个引擎通过统一的 256px XYZ 层级交换镜头位置，MapLibre 的 512px 层级在入口/出口转换，避免切换时比例跳变。
 - **同步 SQLAlchemy Session + psycopg**：FastAPI 同步端点在线程池执行，模型和事务直观。单机 MVP 先避免混合异步事务复杂度。
 - **GeoAlchemy2**：明确声明 `geometry(Point,4326)`；SQLAlchemy 安全构建查询，PostGIS 负责 `ST_Covers`。Shapely 仅做输入拓扑验证，未用本地模拟计算替代数据库查询。
 - **数据库迁移提前**：虽第四阶段要求工程化完善，但第一阶段初始化表和索引就需要可重复的机制，因此直接采用 Alembic。
@@ -87,3 +87,7 @@ flowchart LR
 | evaluate_candidate_sites | candidates + weights + radius_m | 指标计算、正负向归一化、加权评分 |
 
 工具 Pydantic 模型生成 JSON Schema。模型不能提供 SQL、表名或任意表达式。缺坐标/区域/半径时追问；限制单步条数、查询范围、数据库超时、任务总时间和工具步数。结果总结以工具数据为依据，第三阶段加入事实一致性检查及至少 20 道可重复评测题；当前不报告任何 Agent 成功率。
+
+## GIS 执行层（2026-11-17）
+
+前端即时几何交互使用模块化 Turf.js；原始图层空间相交、范围融合、去重面积与服务端椭球测量使用 PostGIS。遥感和人口栅格保留 Rasterio/GDAL 有界分窗，候选面融合与面积交回 PostGIS。职责、精度和工具调用约定见 [GIS 计算职责划分](gis-execution.md)。

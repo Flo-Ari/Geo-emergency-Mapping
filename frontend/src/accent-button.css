@@ -1,0 +1,116 @@
+/* Accent Button · 强调按钮 — milky optical edges over the shared pan-linked glow. */
+:root {
+  --accent-button-blur: 12px;
+  --accent-button-surface: rgb(246 249 252 / .48);
+  --accent-button-border: rgb(255 255 255 / .62);
+  --accent-button-sheen: linear-gradient(150deg, #ffffff80, #ffffff14 40%, #d4dee61a 72%, #ffffff59);
+  --accent-button-shadow:
+    0 5px 12px rgb(38 57 74 / .1),
+    -3px -3px 10px rgb(255 255 255 / .46),
+    inset 0 1px 2px rgb(255 255 255 / .96),
+    inset 0 -1px 2px rgb(77 96 112 / .12),
+    inset 0 0 10px rgb(255 255 255 / .25);
+  --accent-button-hover-shadow:
+    0 6px 15px rgb(38 57 74 / .13),
+    -3px -3px 10px rgb(255 255 255 / .58),
+    inset 0 1px 2px #fff,
+    inset 0 -1px 2px rgb(77 96 112 / .1),
+    inset 0 0 12px rgb(255 255 255 / .35);
+  --accent-button-pressed-shadow:
+    0 2px 5px rgb(38 57 74 / .08),
+    inset 0 2px 5px rgb(62 87 108 / .15),
+    inset 0 -1px 3px rgb(255 255 255 / .9);
+  --flow-field-x: 0px;
+  --flow-field-y: 0px;
+  --flow-network-opacity: .55;
+  --flow-network-mask: url('./assets/flow-network.svg');
+  /* Normal Glass · 普通风格 — panel material remains independent of button materials. */
+  --normal-glass-opacity: .6;
+  --normal-glass-surface: rgb(255 255 255 / var(--normal-glass-opacity));
+  --normal-glass-blur: 19.6px;
+  --normal-glass-border: rgb(255 255 255 / .75);
+  --normal-glass-shadow: 0 6px 28px #5d6d9620, 0 1px 4px #61729b0a;
+}
+
+.accent-button {
+  position: relative;
+  isolation: isolate;
+  color: var(--accent-button-ink, #000);
+  overflow: hidden;
+  background: var(--accent-button-sheen) var(--accent-button-surface);
+  border: 1px solid var(--accent-button-border);
+  -webkit-backdrop-filter: blur(var(--accent-button-blur)) saturate(125%);
+  backdrop-filter: blur(var(--accent-button-blur)) saturate(125%);
+  box-shadow: var(--accent-button-shadow);
+  transition: background-color .2s ease, border-color .2s ease, box-shadow .2s ease;
+}
+
+/* Soft inner bevel: highlights around the edge rather than another hard nested frame. */
+.accent-button::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  border-radius: inherit;
+  box-shadow: inset 2px 2px 4px #ffffff80, inset -2px -3px 7px #49677f14;
+  background: linear-gradient(145deg, #ffffff33, transparent 35% 75%, #ffffff1a);
+}
+
+/* One cached, static texture. Only drag coordinates change; no turbulence or ambient animation. */
+.accent-button::after {
+  content: '';
+  position: absolute;
+  inset: -12px;
+  pointer-events: none;
+  z-index: -2;
+  background: var(--accent-base);
+  -webkit-mask-image: var(--flow-network-mask);
+  mask-image: var(--flow-network-mask);
+  -webkit-mask-size: 240px 180px;
+  mask-size: 240px 180px;
+  -webkit-mask-position: calc(var(--flow-field-x) - var(--surface-x, 0px) + 12px) calc(var(--flow-field-y) - var(--surface-y, 0px) + 12px);
+  mask-position: calc(var(--flow-field-x) - var(--surface-x, 0px) + 12px) calc(var(--flow-field-y) - var(--surface-y, 0px) + 12px);
+  opacity: var(--flow-network-opacity);
+}
+
+.accent-button:not(:disabled):is(:hover, :focus-within) {
+  background: var(--accent-button-sheen) rgb(250 252 255 / .6);
+  box-shadow: var(--accent-button-hover-shadow);
+}
+
+.accent-button:is(.selected, .active, [aria-pressed='true'], [aria-selected='true']),
+.accent-button:has(input:checked) {
+  --accent-button-surface: color-mix(in srgb, var(--accent-base) 12%, #f5faff9e);
+  border-color: color-mix(in srgb, var(--accent-base) 52%, white);
+}
+
+button.accent-button:not(.dimension-button):enabled:active {
+  box-shadow: var(--accent-button-pressed-shadow);
+}
+
+button.accent-button:disabled { box-shadow: inset 0 1px 1px #ffffff80; }
+.session-scroll.accent-button { position: absolute; }
+.rail-button.accent-button { border-radius: 13px; }
+.action-tile.accent-button, .file-action.accent-button { border-radius: 14px; }
+.header-brand .accent-button { border-radius: 50%; }
+.fetch-start.accent-button { border-radius: 999px; }
+
+.normal-glass {
+  background: var(--normal-glass-surface);
+  border: 1px solid var(--normal-glass-border);
+  box-shadow: var(--normal-glass-shadow);
+  -webkit-backdrop-filter: blur(var(--normal-glass-blur));
+  backdrop-filter: blur(var(--normal-glass-blur));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .accent-button { transition: none; }
+}
+
+/* 强调按钮：悬停增强色边与局部纹理，点击与选中后为实色。 */
+.accent-button:not(:disabled):hover { border-color:var(--accent-base);box-shadow:0 4px 14px #48befe55,inset 0 1px 2px #fff; }
+.accent-button:not(:disabled):hover::after { background-color:var(--accent-base);opacity:.8; }
+button.accent-button:not(.dimension-button):is(:active,[data-accent-activated],.selected,.active,[aria-pressed=true],[aria-selected=true]) { background:var(--accent-base,#48BEFE)!important;border-color:var(--accent-base,#48BEFE)!important;box-shadow:inset 0 1px 3px #10638b25!important;color:#fff!important; }
+button.accent-button:not(.dimension-button):is(:active,[data-accent-activated],.selected,.active,[aria-pressed=true],[aria-selected=true]) :is(span,svg,b,strong) { color:#fff!important; }
+button.accent-button:not(.dimension-button):is(:active,[data-accent-activated],.selected,.active,[aria-pressed=true],[aria-selected=true])::before,button.accent-button:not(.dimension-button):is(:active,[data-accent-activated],.selected,.active,[aria-pressed=true],[aria-selected=true])::after { opacity:0!important; }

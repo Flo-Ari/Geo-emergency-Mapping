@@ -5,7 +5,10 @@ from app.api.routes import DB
 from app.api.workspace import get_layer,insert_collection,describe
 from app.schemas.spatial import StrictModel
 from app.schemas.bounds import BBox,parse_bbox
-from app.services.disaster import analyse,GEOD
+from app.services.disaster import analyse
+from app.gis.operations import geometry,polygon_area
+from sqlalchemy import select,func,cast
+from geoalchemy2 import Geography
 router=APIRouter(prefix='/api/tools',tags=['测量与受灾区域分析'])
 
 class Disaster(StrictModel):
@@ -25,7 +28,7 @@ def disaster(body:Disaster,db:DB):
     if body.reference_id==body.image_id:raise HTTPException(422,'灾前与灾后影像不能相同')
     bounds=parse_bbox(body.bbox)
     if bounds[0]>=bounds[2]:raise HTTPException(422,'分析范围暂不支持跨日期变更线')
-    try:result=analyse(row,reference,bounds,body.hazard,body.green,body.nir,body.swir,body.threshold)
+    try:result=analyse(row,reference,bounds,body.hazard,body.green,body.nir,body.swir,body.threshold,db=db)
     except (ValueError,OSError) as exc:raise HTTPException(422,str(exc)) from exc
     if result['pixel_count']:
         import uuid
@@ -41,15 +44,16 @@ class Measurement(StrictModel):
     coordinates:list[list[float]]=Field(min_length=2,max_length=1000)
 
 @router.post('/measure')
-def measure(body:Measurement):
+def measure(body:Measurement,db:DB):
     coords=body.coordinates
     if any(len(p)!=2 or not all(__import__('math').isfinite(v) for v in p) or not(-180<=p[0]<=180 and -90<=p[1]<=90) for p in coords):raise HTTPException(422,'坐标须为有效 WGS84 经度、纬度')
     if body.kind=='distance':
         if len(coords)!=2:raise HTTPException(422,'距离测量需要恰好两个点')
-        return {'meters':abs(GEOD.inv(*coords[0],*coords[1])[2]),'method':'WGS84 椭球大地线'}
+        a=cast(geometry({'type':'Point','coordinates':coords[0]}),Geography(srid=4326));b=cast(geometry({'type':'Point','coordinates':coords[1]}),Geography(srid=4326))
+        return {'meters':float(db.scalar(select(func.ST_Distance(a,b,True)))),'method':'PostGIS WGS84 椭球大地线','engine':'postgis','approximate':False}
     if len(coords)<3:raise HTTPException(422,'面积测量至少需要三个顶点')
-    from shapely.geometry import Polygon
-    from app.services.disaster import geodesic_area
-    polygon=Polygon(coords)
-    if not polygon.is_valid or polygon.is_empty:raise HTTPException(422,'测量范围不能自交或为空')
-    return {'square_meters':geodesic_area(polygon),'method':'WGS84 椭球面积'}
+    ring=[*coords,coords[0]] if coords[0]!=coords[-1] else coords
+    value=geometry({'type':'Polygon','coordinates':[ring]})
+    valid,empty=db.execute(select(func.ST_IsValid(value),func.ST_IsEmpty(value))).one()
+    if not valid or empty:raise HTTPException(422,'测量范围不能自交或为空')
+    return {'square_meters':float(db.scalar(select(polygon_area(value)))),'method':'PostGIS WGS84 椭球面积','engine':'postgis','approximate':False}

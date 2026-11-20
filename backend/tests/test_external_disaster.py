@@ -112,7 +112,7 @@ def test_model_situation_tool_stores_the_original_user_report(client,session,mon
     assert response.status_code==200,response.text
     record=response.json()['resource'];assert record['content']==original and record['origin']=='agent' and record['category']=='rescue'
     assert record['location']['precision']=='原文坐标'
-    assert {v['function']['name'] for v in payloads[0]['tools']}=={'query_pois','record_situation','nearby_news'}
+    assert {v['function']['name'] for v in payloads[0]['tools']}=={'query_pois','record_situation','nearby_news','platform_tool','platform_schema'}
 
 
 def test_live_and_event_pagination_follow_times_not_insertion_ids(client,session):

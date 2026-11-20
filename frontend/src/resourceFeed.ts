@@ -11,3 +11,7 @@ export function reportSelection(){
 }
 
 export type ReportState=ReturnType<typeof reportSelection>
+
+export function resourcePoint(item:ExternalResource):[number,number]|undefined{const {longitude:x,latitude:y}=item.location;return typeof x==='number'&&typeof y==='number'&&Number.isFinite(x)&&Number.isFinite(y)&&Math.abs(x)<=180&&Math.abs(y)<=90?[x,y]:undefined}
+export function isNewsResource(item:ExternalResource){return item.origin==='news'||item.meta.submission_type==='news'}
+export function resourceHeading(items:ExternalResource[]){if(items.length>1){const count=items.filter(isNewsResource).length;return count===items.length?`${count} 条新闻`:count===0?`${items.length} 条实况 / 要素`:`${items.length} 条实况 / 新闻`}const item=items[0];return !item?'要素信息':isNewsResource(item)?'地理新闻':item.origin==='layer'?'要素信息':'实况'}

@@ -118,3 +118,14 @@ class UserModel(Base):
     encrypted_key: Mapped[str] = mapped_column(Text)
     send_reasoning: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True),server_default=func.now())
+
+
+class PlatformTask(Base):
+    __tablename__='platform_tasks'
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey('user_accounts.id',ondelete='CASCADE'),index=True)
+    action: Mapped[str] = mapped_column(String(80))
+    status: Mapped[str] = mapped_column(String(20),default='pending')
+    arguments: Mapped[dict] = mapped_column(JSONB,default=dict)
+    result: Mapped[dict] = mapped_column(JSONB,default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True),server_default=func.now())

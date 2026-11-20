@@ -42,14 +42,14 @@ onMounted(async()=>{dialog.value?.focus();if(props.kind==='china'){busy.value=tr
           <p class="field-hint">选择面图层中的全部面要素作为裁剪范围。</p>
           <label v-for="layer in layers.rangeLayers.value" :key="layer.id" class="range-option"><input v-model="custom" type="radio" name="custom-range" :value="layer.id"/>{{ layer.name }}<small>GeoJSON</small></label>
           <p v-if="!layers.rangeLayers.value.length" class="empty-hint">还没有范围图层，请先绘制或导入面数据。</p>
-          <button v-pan-field class="secondary-button flow-glass range-draw" @click="emit('draw');emit('close')"><AppIcon name="polygon" :size="17"/>绘制范围</button>
+          <button v-pan-field class="secondary-button accent-button range-draw" @click="emit('draw');emit('close')"><AppIcon name="polygon" :size="17"/>绘制范围</button>
         </template>
         <template v-else-if="tree">
           <p class="field-hint">区、县为同一级。可选择全国、省、市或一个及多个区县，边界来自项目本地数据。</p>
           <label class="range-option"><input type="checkbox" :checked="!!checked.CN" @change="toggle(tree)"/>中国 · 全国范围</label>
-          <label class="fetch-field">省 / 自治区 / 直辖市<select v-model="province" aria-label="行政区省份" @change="changeProvince"><option v-for="node in tree.children" :key="node.code" :value="node.code">{{ node.name }}</option></select></label>
+          <label class="fetch-field">省 / 自治区 / 直辖市<AppSelect v-model="province" aria-label="行政区省份" @change="changeProvince"><option v-for="node in tree.children" :key="node.code" :value="node.code">{{ node.name }}</option></AppSelect></label>
           <label v-if="provinceNode" class="range-option"><input type="checkbox" :checked="!!checked[provinceNode.code]" @change="toggle(provinceNode)"/>{{ provinceNode.name }} · 全省范围</label>
-          <label class="fetch-field">市 / 地区<select v-model="city" aria-label="行政区城市" @change="search='' "><option v-for="node in provinceNode?.children" :key="node.code" :value="node.code">{{ node.name }}</option></select></label>
+          <label class="fetch-field">市 / 地区<AppSelect v-model="city" aria-label="行政区城市" @change="search='' "><option v-for="node in provinceNode?.children" :key="node.code" :value="node.code">{{ node.name }}</option></AppSelect></label>
           <label v-if="cityNode" class="range-option"><input type="checkbox" :checked="!!checked[cityNode.code]" @change="toggle(cityNode)"/>{{ cityNode.name }} · 全市范围</label>
           <input v-model="search" class="county-search" placeholder="筛选区 / 县名称或代码" aria-label="筛选区县"/>
           <div class="county-options"><label v-for="node in counties" :key="node.code" class="range-option"><input type="checkbox" :checked="!!checked[node.code]" @change="toggle(node)"/><span>{{ node.name }}</span><small>{{ node.code }}</small></label></div>

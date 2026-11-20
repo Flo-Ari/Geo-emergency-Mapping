@@ -1,11 +1,13 @@
 """Full source geometry analysis; never count a clipped/simplified browser viewport."""
 import json
 from pathlib import Path
-from sqlalchemy import select,func
+from sqlalchemy import select,func,literal,union_all,and_
 from shapely.geometry import shape,mapping,Point
+from sqlalchemy.dialects.postgresql import aggregate_order_by
 from app.models.spatial import Dataset,POI,LayerFeature,WorkspaceData
 from app.services import layer_index
-from app.services.disaster import geodesic_area,population_in_geometry
+from app.services.disaster import population_in_geometry
+from app.gis.operations import polygon_area
 from app.services.raster_assets import asset_path
 
 
@@ -34,35 +36,39 @@ def source(db,id):
     return name,LayerFeature.geom,LayerFeature.source==key
 
 
-def range_geometry(db,id):
-    name,geom,where=source(db,id)
-    raw=db.scalar(select(func.ST_AsGeoJSON(func.ST_UnaryUnion(func.ST_Collect(geom)))).where(where,func.ST_GeometryType(geom).in_(['ST_Polygon','ST_MultiPolygon'])))
-    if not raw:raise ValueError('选择的范围图层没有面要素')
-    region=shape(json.loads(raw))
-    if region.is_empty or not region.is_valid:raise ValueError('选择的面范围为空或无效')
-    return name,region
-
-
 def analyse(db,range_id,targets,population_id=None):
-    name,region=range_geometry(db,range_id)
-    area=geodesic_area(region);sql_region=func.ST_SetSRID(func.ST_GeomFromGeoJSON(json.dumps(mapping(region))),4326)
-    items=[]
+    name,geom,where=source(db,range_id)
+    region=select(func.ST_UnaryUnion(func.ST_Collect(geom)).label('geom')).where(where,func.ST_GeometryType(geom).in_(['ST_Polygon','ST_MultiPolygon'])).cte('analysis_region').prefix_with('MATERIALIZED')
+    sql_region=region.c.geom
+    summaries=[]
     for id in dict.fromkeys(targets):
         if id==range_id:continue
-        label,geom,where=source(db,id)
-        intersects=(where,geom.op('&&')(sql_region),func.ST_Intersects(geom,sql_region))
-        count=db.scalar(select(func.count()).where(*intersects)) or 0
-        covered=db.scalar(select(func.count()).where(*intersects,func.ST_Covers(sql_region,geom))) or 0
-        raw=db.scalar(select(func.ST_AsGeoJSON(func.ST_UnaryUnion(func.ST_Collect(func.ST_Intersection(geom,sql_region))))).where(*intersects,func.ST_GeometryType(geom).in_(['ST_Polygon','ST_MultiPolygon'])))
-        items.append({'layer_id':id,'name':label,'feature_count':count,'fully_within':covered,'area_m2':round(geodesic_area(shape(json.loads(raw))),2) if raw else 0})
-    population={'population':None,'population_coverage':None,'population_method':''};warning=''
+        label,target_geom,predicate=source(db,id)
+        intersects=(predicate,target_geom.op('&&')(sql_region),func.ST_Intersects(target_geom,sql_region))
+        # One indexed scan per target: counts and clipped, deduplicated polygon area.
+        polygons=func.ST_Collect(func.ST_Intersection(target_geom,sql_region)).filter(func.ST_GeometryType(target_geom).in_(['ST_Polygon','ST_MultiPolygon']))
+        summaries.append(select(literal(len(summaries)).label('ordinal'),literal(id).label('layer_id'),literal(label).label('name'),func.count().label('feature_count'),func.count().filter(func.ST_Covers(sql_region,target_geom)).label('fully_within'),polygon_area(func.ST_UnaryUnion(polygons)).label('area_m2')).select_from(target_geom.property.columns[0].table.join(region,and_(*intersects[1:]))).where(predicate).correlate(None))
+    population={'population':None,'population_coverage':None,'population_method':''};warning='';path=None
+    population_ready=True
     try:
-        path=None
         if population_id is not None:
             if population_id>=-10000:raise ValueError('请选择人口栅格图层')
             row=db.get(WorkspaceData,-population_id-10000)
             if not row or row.meta.get('raster_role')!='population':raise ValueError('所选图层不是人数型人口栅格')
             path=asset_path(row)
-        population=population_in_geometry(region,path)
-    except (ValueError,OSError) as exc:warning=str(exc)
-    return {'range_layer_id':range_id,'range_name':name,'area_m2':round(area,2),'layers':items,'count_method':'原始数据全范围空间相交，包含边界；完全包含数另列；面要素面积为裁剪后去重面积。',**population,'warning':warning}
+    except (ValueError,OSError) as exc:warning=str(exc);population_ready=False
+    # The materialized region is shared by every target in this one SQL statement.
+    stats=literal('[]')
+    if summaries:
+        summary=(union_all(*summaries) if len(summaries)>1 else summaries[0]).cte('layer_summaries')
+        stats=select(func.jsonb_agg(aggregate_order_by(func.jsonb_build_object('layer_id',summary.c.layer_id,'name',summary.c.name,'feature_count',summary.c.feature_count,'fully_within',summary.c.fully_within,'area_m2',summary.c.area_m2),summary.c.ordinal))).scalar_subquery()
+    result=db.execute(select(func.ST_IsEmpty(sql_region),func.ST_IsValid(sql_region),polygon_area(sql_region),func.ST_AsGeoJSON(sql_region,17) if population_ready else literal(None),stats)).one()
+    empty,valid,area,raw,items=result
+    if empty is None or empty or not valid:raise ValueError('选择的范围图层没有有效面要素')
+    if isinstance(items,str):items=json.loads(items)
+    for item in items:item['area_m2']=round(item['area_m2'],2)
+    # Rasterio/GDAL reads bounded disk windows. Only this final mask leaves PostGIS.
+    if population_ready:
+        try:population=population_in_geometry(shape(json.loads(raw)),path)
+        except (ValueError,OSError) as exc:warning=str(exc)
+    return {'range_layer_id':range_id,'range_name':name,'area_m2':round(float(area),2),'layers':items,'count_method':'PostGIS 原始数据全范围空间相交，包含边界；完全包含数另列；面要素经数据库裁剪、去重融合后计算 WGS84 椭球面积。',**population,'warning':warning}

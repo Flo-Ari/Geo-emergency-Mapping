@@ -1,7 +1,10 @@
 <script setup lang="ts">
-export type IconName = 'news' | 'event' | 'damage' | 'rescue' | 'command' | 'measure' | 'flag' | 'fullscreen' | 'fullscreen-exit' | 'eye-off' | 'terrain' | 'building' | 'model' | 'attachment' | 'user' | 'logout' | 'settings' | 'more' | 'poi' | 'agent' | 'folder' | 'map' | 'layers' | 'polygon' | 'search' | 'arrow' | 'chevron' | 'close' | 'locate' | 'plus' | 'minus' | 'reset' | 'download' | 'upload' | 'table' | 'chart' | 'info' | 'check' | 'pin'
+export type IconName = 'eye' | 'rectangle' | 'circle' | 'polyline' | 'curve' | 'freehand' | 'text' | 'line' | 'point' |  'news' | 'event' | 'damage' | 'rescue' | 'command' | 'measure' | 'flag' | 'fullscreen' | 'fullscreen-exit' | 'eye-off' | 'terrain' | 'building' | 'model' | 'attachment' | 'user' | 'logout' | 'settings' | 'more' | 'poi' | 'agent' | 'folder' | 'map' | 'layers' | 'polygon' | 'search' | 'arrow' | 'chevron' | 'close' | 'locate' | 'plus' | 'minus' | 'reset' | 'download' | 'upload' | 'table' | 'chart' | 'info' | 'check' | 'pin'
 defineProps<{ name: IconName; size?: number }>()
 const paths: Record<IconName, string> = {
+ eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12 M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
+ rectangle:'M4 5h16v14H4z',circle:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',polyline:'M3 18l6-12 6 12 6-12',curve:'M3 18C5 1 19 23 21 6',freehand:'M3 15c3-15 5 10 8-2s3 8 6-2 5-3 4 1',
+ text:'M4 4h16 M12 4v16 M8 20h8',line:'M3 18c5 0 5-12 10-12s4 6 8 6',point:'M19 12a7 7 0 1 0-14 0 7 7 0 0 0 14 0',
   news:'M4 4h16v16H4z M7 8h4v4H7z M14 8h3 M14 11h3 M7 15h10 M7 18h10',
   event:'M12 3v3 M12 18v3 M3 12h3 M18 12h3 M5.6 5.6l2.1 2.1 M16.3 16.3l2.1 2.1 M5.6 18.4l2.1-2.1 M16.3 7.7l2.1-2.1 M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8',
   damage:'M4 21V9l8-6 8 6v12 M9 21v-5l3-3-2-3 3-3 M3 21h18',

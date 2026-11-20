@@ -1,6 +1,6 @@
 import type { POI, Layer } from './types/spatial'
 export type LayerKind = 'poi' | 'terrain' | 'buildings' | 'model' | 'vector' | 'raster' | 'asset-model' | 'file'
-export interface WorkspaceLayer extends Layer { kind: LayerKind; format: string; group?:'default'|'user'|'third_party'; default_visible?:boolean; raster_role?:string; bands?:number; synthetic?:boolean; range?:boolean; bounds?:[number,number,number,number] }
+export interface WorkspaceLayer extends Layer { temporary?:boolean; style?:import('./layerStyle').LayerStyle; geometry_type?:string; bezier?:boolean; annotation_source?:number; kind: LayerKind; format: string; group?:'default'|'user'|'third_party'; default_visible?:boolean; raster_role?:string; bands?:number; synthetic?:boolean; range?:boolean; bounds?:[number,number,number,number] }
 export const TERRAIN_ID = -1, BUILDINGS_ID = -2, MODEL_ID = -3
 export const demoLayers: WorkspaceLayer[] = [
   { id:-4, name:'2026中国行政区划', kind:'vector', range:true, format:'GeoJSON', group:'default', source:'项目 data/中国行政区划_区县 · CGCS2000 转 WGS84', srid:4326, feature_count:2891, imported_at:'' },

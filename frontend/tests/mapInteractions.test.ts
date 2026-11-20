@@ -10,7 +10,7 @@ describe('map interactions',()=>{
  })
  it('clusters coincident/nearby reports but omits offscreen points',()=>{
   const report=(id:number,x:number,y:number)=>({id,location:{longitude:x,latitude:y}} as ExternalResource)
-  const groups=reportGroups([report(1,10,10),report(2,10,10),report(3,100,100),report(4,999,999)],p=>p[0]>500?undefined:{x:p[0],y:p[1]})
+  const groups=reportGroups([report(1,10,10),report(2,10,10),report(3,100,50),report(4,179,80)],p=>p[0]>150?undefined:{x:p[0],y:p[1]})
   expect(groups).toHaveLength(2);expect(groups[0]!.items.map(i=>i.id)).toEqual([1,2])
  })
  it('converts length and area units without changing the underlying measurement',()=>{

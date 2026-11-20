@@ -14,13 +14,13 @@ it('rotates and scales around the geographic centre, moves without changing size
  const s:MapSymbol={id:1,kind:'arrow',coordinates:[[114.29,30.58],[114.31,30.58]],rotation:90,scale:2}
  const [a,b]=symbolCoordinates(s);expect(a![0]).toBeCloseTo(114.3);expect(b![0]).toBeCloseTo(114.3);expect(a![1]).toBeLessThan(b![1]!)
  const moved=moveMapSymbol(s,[115,31]);expect(symbolCenter(moved)).toEqual([115,31]);expect(moved.rotation).toBe(90);expect(moved.scale).toBe(2)
- const polygon={...s,kind:'danger' as const,coordinates:[[0,0],[2,0],[2,2],[0,2],[0,0]] as [number,number][]};expect(symbolCenter(polygon)).toEqual([1,1]);const ring=symbolCoordinates(polygon);expect(ring[0]).toEqual(ring.at(-1))
+ const polygon={...s,kind:'arrow' as const,coordinates:[[0,0],[2,0],[2,2],[0,2],[0,0]] as [number,number][]};expect(symbolCenter(polygon)).toEqual([1,1]);const ring=symbolCoordinates(polygon);expect(ring[0]).toEqual(ring.at(-1))
 })
-it('uses the captured view bitmap directly, retaining its camera aspect in both layouts',()=>{
+it('uses the captured view bitmap directly, filling the layout without stretching the cropped camera bitmap',()=>{
  const draws:unknown[][]=[];const ctx=new Proxy({}, {get:(_t,name)=>(...args:unknown[])=>{if(name==='drawImage')draws.push(args);if(name==='measureText')return {width:10}},set:()=>true}) as CanvasRenderingContext2D
  const output={width:0,height:0,getContext:()=>ctx} as unknown as HTMLCanvasElement,screenshot={width:1440,height:1080} as HTMLCanvasElement,options=structuredClone(defaultThematic)
- const result=renderSnapshotThematic(output,{canvas:screenshot,metersPerPixel:10,mode:'3d',capturedAt:''},options,['实况'])
- expect(draws[0]![0]).toBe(screenshot);expect(Number(draws[0]![3])/Number(draws[0]![4])).toBeCloseTo(4/3);options.visible.map=false;draws.length=0;result.repaint(options);expect(draws).toEqual([])
+ const result=renderSnapshotThematic(output,{canvas:screenshot,metersPerPixel:10,mode:'3d',capturedAt:''},options,[])
+ expect(draws[0]![0]).toBe(screenshot);expect(Number(draws[0]![3])/Number(draws[0]![4])).toBeCloseTo(Number(draws[0]![7])/Number(draws[0]![8]));expect(Number(draws[0]![7])).toBeCloseTo(output.width*.96);options.elements=[];draws.length=0;result.repaint(options);expect(draws[0]![0]).toBe(screenshot);expect(Number(draws[0]![6])).toBeCloseTo(output.height*.02)
 })
 
 it('requests the browser location and reports permission failures without inventing a position',async()=>{

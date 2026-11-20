@@ -64,3 +64,31 @@ def import_data(session: DB, file: Annotated[UploadFile, File()],
         return import_pois(session, content, file.filename or '', name.strip(), source.strip())
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+
+@router.get('/layers/{id}/download')
+def download_dataset(id:int,session:DB):
+    from fastapi.responses import StreamingResponse
+    from app.models.spatial import POI
+    if not session.get(Dataset,id):raise HTTPException(404,'图层不存在')
+    def parts():
+        yield '{"type":"FeatureCollection","features":['
+        first=True
+        for row in session.execute(select(POI.id,POI.name,POI.category,func.ST_AsGeoJSON(POI.geom)).where(POI.dataset_id==id).execution_options(yield_per=250)):
+            if not first:yield ','
+            first=False
+            yield json.dumps({'type':'Feature','id':row[0],'properties':{'name':row[1],'category':row[2]},'geometry':json.loads(row[3])},ensure_ascii=False)
+        yield ']}'
+    return StreamingResponse(parts(),media_type='application/geo+json')
+
+@router.get('/administrative/download')
+def download_administrative():
+    from app.services import administrative as admin
+    from shapely.geometry import mapping
+    from fastapi.responses import StreamingResponse
+    def parts():
+        yield '{"type":"FeatureCollection","features":['
+        for index,(code,(name,geom)) in enumerate(admin.boundaries().items()):
+            if index:yield ','
+            yield json.dumps({'type':'Feature','properties':{'name':name,'code':code},'geometry':mapping(geom)},ensure_ascii=False)
+        yield ']}'
+    return StreamingResponse(parts(),media_type='application/geo+json')

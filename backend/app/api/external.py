@@ -13,7 +13,7 @@ from app.schemas.bounds import BBox,parse_bbox
 from app.models.spatial import ExternalResource,WorkspaceData
 from app.services.external import describe_resource,ensure_demo,record_live
 from app.services.raster_assets import ASSETS,raster_meta
-from app.services.locations import is_report,classify
+from app.services.locations import is_report,is_news_query,classify
 router=APIRouter(prefix='/api/external',tags=['第三方资源与实况'])
 
 class Resource(StrictModel):
@@ -144,7 +144,8 @@ def add_live(body:Live,db:DB):
 
 @router.post('/interpret')
 def interpret(body:Live,db:DB):
-    if not is_report(body.content):return {'record':None}
+    if is_news_query(body.content):return {'record':None,'intent':'news'}
+    if not is_report(body.content):return {'record':None,'intent':'other'}
     return {'record':describe_resource(record_live(db,body.content,parse_bbox(body.bbox),body.category,origin='agent'))}
 
 @router.get('/news')

@@ -65,6 +65,16 @@ def provider(place,before=None):
         except (httpx.HTTPError,ValueError,TypeError,ET.ParseError) as exc:errors.append(type(exc).__name__)
     raise ValueError('新闻源暂不可用，请稍后重试；已有新闻仍可阅读。')
 
+def article_location(article,bounds):
+    supplied=article.get('location')
+    if supplied and supplied.get('precision')=='新闻源坐标':return supplied
+    # The search city is context, not an article location. Never prepend it to the text.
+    text=article['title']+' '+article['content']
+    for name,alias in ENGLISH.items():
+        if re.search(r'(?<!\w)'+re.escape(alias)+r'(?!\w)',text,re.I):text+=' '+name
+    try:return locate_text(text,bounds,allow_view_fallback=False)
+    except ValueError:return {'name':'位置待核实','longitude':None,'latitude':None,'precision':'新闻未提供坐标或可识别地名，不在地图标注'}
+
 def page(db,bounds,cursor=None):
     place=view_place(bounds);key=place['name'];before=None;before_id=None
     if place['precision'].startswith('当前视图中心'):return {'items':[],'next':None,'place':place,'warning':'当前位置暂未匹配地名，请移动地图或稍后重试。','updated_at':datetime.now(timezone.utc).isoformat()}
@@ -86,14 +96,19 @@ def page(db,bounds,cursor=None):
             for a in articles:
                 checksum='news:'+hashlib.sha256((key+'|'+a['url']).encode()).hexdigest()
                 if db.scalar(select(ExternalResource.id).where(ExternalResource.key==checksum)):continue
-                location=a.get('location') or locate_text(key+' '+a['title']+' '+a['content'],bounds)
-                row=ExternalResource(key=checksum,name=a['title'],importer=a['source'],resource_type='text',origin='news',content=a['content'],category='damage',location=location,meta={'url':a['url'],'image':a['image'],'place':key,'provider':a['provider']},discovered_at=a['date']);db.add(row);db.flush()
+                location=article_location(a,bounds)
+                row=ExternalResource(key=checksum,name=a['title'],importer=a['source'],resource_type='text',origin='news',content=a['content'],category='damage',location=location,meta={'url':a['url'],'image':a['image'],'place':key,'provider':a['provider'],'geolocation_version':3},discovered_at=a['date']);db.add(row);db.flush()
             with _lock:
                 if len(_cache)>512:_cache.clear()
                 _cache[cachekey]=time.monotonic()
             rows=query()
         except ValueError as exc:warning=str(exc)
     items=rows[:10]
+    for row in items:
+        if row.meta.get('geolocation_version')!=3:
+            row.location=article_location({'location':row.location,'title':row.name,'content':row.content},bounds)
+            row.meta={**row.meta,'geolocation_version':3}
+    db.flush()
     # A full page may have older upstream articles even when the local cache is exhausted.
     next_cursor=items[-1].discovered_at.isoformat()+'|'+str(items[-1].id) if len(items)==10 else None
     return {'items':[describe_resource(r) for r in items],'next':next_cursor,'place':place,'warning':warning,'updated_at':datetime.now(timezone.utc).isoformat()}

@@ -63,7 +63,8 @@ def collection_meta(collection):
     features=collection.get('features',[])
     boxes=[shape(f['geometry']).bounds for f in features]
     bounds=[min(b[0] for b in boxes),min(b[1] for b in boxes),max(b[2] for b in boxes),max(b[3] for b in boxes)] if boxes else None
-    return {'format':'GeoJSON','feature_count':len(features),'has_geometry':bool(features),'range':any(f['geometry']['type'] in {'Polygon','MultiPolygon'} for f in features),'bounds':bounds}
+    types={f['geometry']['type'].replace('Multi','') for f in features}
+    return {'format':'GeoJSON','feature_count':len(features),'has_geometry':bool(features),'geometry_type':next(iter(types)) if len(types)==1 else 'Mixed','range':any(f['geometry']['type'] in {'Polygon','MultiPolygon'} for f in features),'bounds':bounds}
 
 
 def describe(row):
@@ -88,8 +89,8 @@ def admin_features(db:DB,view:Annotated[Viewport,Query()]):
     return layer_index.viewport_features(db,layer_index.ensure_administrative(db),view)
 
 @router.post('/administrative/resolve')
-def admin_resolve(body:Codes):
-    try:return {'type':'FeatureCollection','features':[{'type':'Feature','properties':{},'geometry':admin.resolve_codes(tuple(sorted(set(body.codes))))}]}
+def admin_resolve(body:Codes,db:DB):
+    try:return {'type':'FeatureCollection','features':[{'type':'Feature','properties':{},'geometry':layer_index.administrative_area(db,body.codes)}]}
     except ValueError as exc:raise HTTPException(422,str(exc)) from exc
 
 @router.get('/workspace/layers')
@@ -131,7 +132,88 @@ def get_layer(db,id):
 @router.get('/workspace/layers/{id}/features')
 def layer_features(id:int,db:DB,view:Annotated[Viewport,Query()]):
     row=get_layer(db,id)
+    if row.meta.get('annotation_source') is not None:
+        features=list(annotation_features(db,row,view))
+        return {'type':'FeatureCollection','features':features,'total':row.meta.get('feature_count',len(features)),'truncated':len(features)>=view.limit}
     return layer_index.viewport_features(db,layer_index.ensure_workspace(db,row),view)
+
+
+def annotation_features(db,row,view=None):
+    from sqlalchemy import func
+    from app.models.spatial import POI, LayerFeature
+    from app.services.viewport import envelope
+    source=row.meta['annotation_source']
+    if source in {-2,-3}:
+        from shapely.geometry import box
+        window=box(*parse_bbox(view.bbox)) if view else None
+        for f in row.payload.get('features',[]):
+            if window is None or shape(f['geometry']).intersects(window):
+                yield {**f,'properties':{**f.get('properties',{}),'__text':True}}
+        return
+    if source>0:
+        query=select(POI.id,POI.name,func.ST_AsGeoJSON(POI.geom)).where(POI.dataset_id==source)
+        geom=POI.geom
+    else:
+        key=layer_index.ensure_administrative(db) if source==-4 else layer_index.ensure_workspace(db,get_layer(db,-source-10000))
+        query=select(LayerFeature.feature_id,LayerFeature.properties,func.ST_AsGeoJSON(func.ST_PointOnSurface(LayerFeature.geom))).where(LayerFeature.source==key)
+        geom=LayerFeature.geom
+    if view:query=query.where(geom.op('&&')(envelope(view.bbox)),func.ST_Intersects(geom,envelope(view.bbox))).limit(view.limit)
+    for id,properties,raw in db.execute(query.execution_options(yield_per=250)):
+        name=properties if isinstance(properties,str) else properties.get('name',properties.get('title',str(id)))
+        yield {'type':'Feature','id':id,'geometry':json.loads(raw),'properties':{'name':str(name),'__text':True}}
+
+
+class Drawing(StrictModel):
+    kind: Literal['point','line','bezier','freehand','text','polygon']
+    collection: dict
+    used_names: list[str] = Field(default_factory=list,max_length=10000)
+
+@router.post('/workspace/drawings',status_code=201)
+def create_drawing(body:Drawing,db:DB):
+    try:
+        collection=normalize_collection(body.collection)
+        expected='Point' if body.kind in {'point','text'} else 'Polygon' if body.kind=='polygon' else 'LineString'
+        if any(f['geometry']['type']!=expected for f in collection['features']):raise ValueError('绘制类型与几何不一致')
+        if body.kind=='bezier' and any(len(f['geometry']['coordinates'])<3 for f in collection['features']):raise ValueError('贝塞尔曲线至少需要三个控制点')
+        prefix={'point':'点要素','line':'线要素','bezier':'曲线','freehand':'手绘线','polygon':'面要素','text':'文字'}[body.kind]
+        n=1
+        while f'{prefix}{n}' in body.used_names:n+=1
+        for f in collection['features']:
+            f['properties'].setdefault('name',f'{prefix}{n}')
+            if body.kind=='text':f['properties']['__text']=True
+        row,_=insert_collection(db,collection,f'{prefix}{n}','地图绘制',uuid.uuid4().hex)
+        row.meta={**row.meta,'group':'user','geometry_type':'Text' if body.kind=='text' else expected,'bezier':body.kind=='bezier'}
+        return describe(row)
+    except (ValueError,TypeError,KeyError) as exc:raise HTTPException(422,str(exc)) from exc
+
+class Labels(StrictModel):
+    source: int
+    name: str = Field(min_length=1,max_length=120)
+    fallback: dict | None = None
+
+@router.post('/workspace/labels',status_code=201)
+def create_labels(body:Labels,db:DB):
+    if body.source<=-10000:
+        parent=get_layer(db,-body.source-10000)
+        if not parent.meta.get('has_geometry') or parent.meta.get('geometry_type')=='Text':raise HTTPException(422,'只能为点线面图层添加文字')
+        meta={**parent.meta}
+    elif body.source==-4:meta={'bounds':layer_index.bounds(db,layer_index.ensure_administrative(db)),'feature_count':2891}
+    elif body.source>0:
+        from app.models.spatial import Dataset
+        dataset=db.get(Dataset,body.source)
+        if not dataset:raise HTTPException(404,'图层不存在')
+        from sqlalchemy import func
+        from app.models.spatial import POI
+        extent=db.scalar(select(func.ST_AsGeoJSON(func.ST_Envelope(func.ST_Extent(POI.geom)))).where(POI.dataset_id==body.source))
+        meta={'feature_count':dataset.feature_count,'bounds':list(shape(json.loads(extent)).bounds) if extent else None}
+    elif body.source in {-2,-3} and body.fallback:
+        try:payload=normalize_collection(body.fallback)
+        except (ValueError,TypeError,KeyError) as exc:raise HTTPException(422,str(exc)) from exc
+        meta=collection_meta(payload)
+    else:raise HTTPException(422,'此图层不支持添加文字')
+    payload=body.fallback if body.source in {-2,-3} else {'annotation_source':body.source}
+    row=WorkspaceData(name=body.name,source='关联文字图层',checksum=uuid.uuid4().hex,payload=payload,meta={**meta,'group':'user','format':'GeoJSON','has_geometry':True,'range':False,'geometry_type':'Text','annotation_source':body.source})
+    db.add(row);db.flush();return describe(row)
 
 
 @router.get('/workspace/layers/{id}/bounds')
@@ -147,6 +229,18 @@ def admin_bounds(db:DB):
 @router.get('/workspace/layers/{id}/download')
 def layer_download(id:int,db:DB):
     row=get_layer(db,id)
+    if row.meta.get('annotation_source') is not None:
+        from fastapi.responses import StreamingResponse
+        from urllib.parse import quote
+        def chunks():
+            yield '{"type":"FeatureCollection","features":['
+            first=True
+            for feature in annotation_features(db,row):
+                if not first:yield ','
+                first=False
+                yield json.dumps(feature,ensure_ascii=False)
+            yield ']}'
+        return StreamingResponse(chunks(),media_type='application/geo+json',headers={'Content-Disposition':"attachment; filename*=UTF-8''"+quote(row.name+'.geojson')})
     if row.payload.get('asset'):
         from app.services.raster_assets import asset_path
         from fastapi.responses import FileResponse
@@ -184,7 +278,7 @@ def register_fetch(key:str,db:DB):
             if job.get('datasets')==['population'] or path.stem.lower().startswith(('population','pop_')):payload['raster_role']='population'
             elif job.get('datasets')==['dem']:payload['raster_role']='elevation'
             elif job.get('datasets')==['landcover']:payload['raster_role']='landcover'
-        db.add(WorkspaceData(name=path.stem[:120],source='数据获取 · '+key,checksum=checksum,payload=payload,meta={key:payload[key] for key in ('format','has_geometry','feature_count','range','bounds','bands','band_names','raster_role') if key in payload}))
+        db.add(WorkspaceData(name=path.stem[:120],source='数据获取 · '+key,checksum=checksum,payload=payload,meta={key:payload[key] for key in ('format','has_geometry','feature_count','range','bounds','geometry_type','bands','band_names','raster_role') if key in payload}))
     db.flush()
     return {'registered':True}
 

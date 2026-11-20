@@ -1,0 +1,4 @@
+interface:
+  display_name: "紧凑会话条设计"
+  short_description: "实现字母会话条、分组置顶、持久化及隐藏滚动条，保持聊天布局稳定"
+  default_prompt: "使用 $session-rail-design 为当前项目设计和实现可分组、可置顶的紧凑会话条。"

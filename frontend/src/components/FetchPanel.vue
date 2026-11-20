@@ -91,7 +91,7 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer);saveController?.abo
     <p v-if="loading" class="empty-hint">正在读取数据类型…</p><button v-if="!catalog && !loading" class="secondary-button" @click="load">重新读取</button>
 
     <div class="fetch-range-controls">    <div class="fetch-range"><AppIcon name="polygon" :size="18"/><span :title="selection?.label">{{ drawing ? '正在地图中绘制范围' : selection?.label || '请选择获取范围' }}</span></div>
-    <div class="fetch-range-actions"><button v-pan-field class="secondary-button flow-glass" :disabled="blocked" @click="picker='custom'">自定义范围</button><button v-pan-field class="secondary-button flow-glass" :disabled="blocked" @click="picker='china'">中国区县</button></div>
+    <div class="fetch-range-actions"><button v-pan-field class="secondary-button accent-button" :disabled="blocked" @click="picker='custom'">自定义范围</button><button v-pan-field class="secondary-button accent-button" :disabled="blocked" @click="picker='china'">中国区县</button></div>
     </div>
 
     <p v-if="selected.length === 1 && selected[0] === 'events'" class="field-hint">灾害地图按事件获取，不进行空间裁剪。</p>
@@ -99,10 +99,10 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer);saveController?.abo
     <p v-if="selected.includes('landcover') && !catalog?.local_sources.landcover" class="field-hint">土地覆盖需要在后端 sources/landcover 配置源 ZIP。</p>
     <label v-if="selected.includes('euluc')" class="fetch-field">城市用地成员路径<input v-model="city" placeholder="按城市划分.zip/按城市划分/城市名.shp" :disabled="blocked"/></label>
     <div v-if="selected.includes('events')" class="fetch-event-fields"><label class="fetch-field">事件编号<input v-model="eventCodes" placeholder="例如 EMSR927，留空获取最新事件" :disabled="blocked"/></label><label class="fetch-field">事件数量<input v-model.number="eventLimit" type="number" min="1" max="100" :disabled="blocked"/></label></div>
-    <div class="fetch-field save-location-field"><span>保存位置</span><button v-pan-field class="secondary-button flow-glass" :title="directoryName||'选择本地成果保存文件夹'" :disabled="blocked||!directoryPicker()" @click="chooseDirectory">选择文件夹</button></div>
+    <div class="fetch-field save-location-field"><span>保存位置</span><button v-pan-field class="secondary-button accent-button" :title="directoryName||'选择本地成果保存文件夹'" :disabled="blocked||!directoryPicker()" @click="chooseDirectory">选择文件夹</button></div>
     <p v-if="directoryName" class="field-hint" :title="directoryName">已选文件夹：{{ directoryName }}</p>
     <p class="field-hint">{{ saveMode==='directory'?'成果写入所选文件夹后，自动在后台保存至数据库。':'逐个下载并确认本地保存后，再在后台留存至数据库。保存位置由浏览器下载设置或另存为对话框决定。' }}</p>
-    <button v-pan-field class="primary-button fetch-start flow-glass" :disabled="!selected.length || blocked || drawing" title="进度按数据源阶段估算" @click="start"><AppIcon name="download" :size="16"/>{{ running ? `正在获取数据…… ${progress}%` : saving ? '正在保存到本地……' : '获取数据' }}</button>
+    <button v-pan-field class="primary-button fetch-start accent-button" :disabled="!selected.length || blocked || drawing" title="进度按数据源阶段估算" @click="start"><AppIcon name="download" :size="16"/>{{ running ? `正在获取数据…… ${progress}%` : saving ? '正在保存到本地……' : '获取数据' }}</button>
     <p v-if="running" class="field-hint" role="status">{{ job?.progress?.stage||'等待任务启动' }}<small v-if="job?.progress?.detail"> · {{ job.progress.detail }}</small><span v-if="job?.progress?.idle_seconds"> · {{ job.progress.idle_seconds }} 秒无新进度，仍在等待；连续无响应将自动停止。</span></p><button v-if="running" class="secondary-button" @click="job&&api.cancelFetch(job.id).then(value=>{job=value;void poll()}).catch(value=>error=errorMessage(value))">取消获取</button>
     <p v-if="error" class="inline-error" role="alert">{{ error }}</p>
     <button v-if="saving&&saveController" class="secondary-button" @click="saveController.abort()">取消本地保存</button><div v-if="files.length" class="fetch-products"><button v-for="file in files" :key="file.name" :disabled="saving" @click="downloadFile(file.name)"><AppIcon name="download" :size="14"/><span>{{ file.name }}</span><AppIcon v-if="downloaded.includes(file.name)||localSaved" name="check" :size="14"/></button></div>

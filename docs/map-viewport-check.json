@@ -1,0 +1,173 @@
+[
+  {
+    "outside": [],
+    "roots": [
+      {
+        "client": [
+          1920,
+          1080
+        ],
+        "overflow": "clip",
+        "s": "html",
+        "scroll": [
+          1920,
+          1080
+        ]
+      },
+      {
+        "client": [
+          1920,
+          1080
+        ],
+        "overflow": "clip",
+        "s": "body",
+        "scroll": [
+          1920,
+          1080
+        ]
+      },
+      {
+        "client": [
+          1920,
+          1080
+        ],
+        "overflow": "clip",
+        "s": "#app",
+        "scroll": [
+          1920,
+          1080
+        ]
+      },
+      {
+        "client": [
+          1920,
+          1080
+        ],
+        "overflow": "clip",
+        "s": ".geo-workspace",
+        "scroll": [
+          1920,
+          1080
+        ]
+      }
+    ],
+    "viewport": [
+      1920,
+      1080
+    ]
+  },
+  {
+    "outside": [],
+    "roots": [
+      {
+        "client": [
+          1440,
+          1080
+        ],
+        "overflow": "clip",
+        "s": "html",
+        "scroll": [
+          1440,
+          1080
+        ]
+      },
+      {
+        "client": [
+          1440,
+          1080
+        ],
+        "overflow": "clip",
+        "s": "body",
+        "scroll": [
+          1440,
+          1080
+        ]
+      },
+      {
+        "client": [
+          1440,
+          1080
+        ],
+        "overflow": "clip",
+        "s": "#app",
+        "scroll": [
+          1440,
+          1080
+        ]
+      },
+      {
+        "client": [
+          1440,
+          1080
+        ],
+        "overflow": "clip",
+        "s": ".geo-workspace",
+        "scroll": [
+          1440,
+          1080
+        ]
+      }
+    ],
+    "viewport": [
+      1440,
+      1080
+    ]
+  },
+  {
+    "outside": [],
+    "roots": [
+      {
+        "client": [
+          1280,
+          1024
+        ],
+        "overflow": "clip",
+        "s": "html",
+        "scroll": [
+          1280,
+          1024
+        ]
+      },
+      {
+        "client": [
+          1280,
+          1024
+        ],
+        "overflow": "clip",
+        "s": "body",
+        "scroll": [
+          1280,
+          1024
+        ]
+      },
+      {
+        "client": [
+          1280,
+          1024
+        ],
+        "overflow": "clip",
+        "s": "#app",
+        "scroll": [
+          1280,
+          1024
+        ]
+      },
+      {
+        "client": [
+          1280,
+          1024
+        ],
+        "overflow": "clip",
+        "s": ".geo-workspace",
+        "scroll": [
+          1280,
+          1024
+        ]
+      }
+    ],
+    "viewport": [
+      1280,
+      1024
+    ]
+  }
+]

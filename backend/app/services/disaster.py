@@ -1,4 +1,4 @@
-"""Reproducible spectral/change screening, geodesic area and LandScan zonal population."""
+"""Bounded Rasterio spectral screening, PostGIS vector dissolve and LandScan population."""
 import math,uuid
 import numpy as np
 import rasterio
@@ -7,7 +7,6 @@ from rasterio.warp import transform_bounds,transform_geom
 from rasterio.vrt import WarpedVRT
 from rasterio.features import shapes,rasterize,geometry_window
 from shapely.geometry import shape,mapping,box
-from shapely.ops import unary_union
 from pyproj import Geod
 from app.services.raster_assets import asset_path,POPULATION
 GEOD=Geod(ellps='WGS84')
@@ -43,7 +42,7 @@ def population_in_geometry(geometry,path=None):
                     if valid[row,col]:total+=float(a.data[row,col])*fraction;valid_area+=fraction
         return {'population':round(total,2),'population_coverage':round(valid_area/max(covered_area,1e-12),4),'population_method':'LandScan ambient 人数/像元；边界按覆盖比例加权，假设像元内人口均匀分布'}
 
-def analyse(row,reference,bounds,hazard,green,nir,swir,threshold):
+def analyse(row,reference,bounds,hazard,green,nir,swir,threshold,*,db):
     path=asset_path(row)
     with rasterio.open(path) as src:
         if not src.crs:raise ValueError('遥感影像缺少坐标系')
@@ -81,8 +80,9 @@ def analyse(row,reference,bounds,hazard,green,nir,swir,threshold):
         for geometry,value in shapes(mask.astype('uint8'),mask=mask,transform=transform):
             if value!=1:continue
             if len(polygons)>=5000:raise ValueError('候选区域碎片过多，请调整阈值或缩小范围')
-            polygons.append(shape(transform_geom(src.crs,'EPSG:4326',geometry)))
-        geom=unary_union(polygons) if polygons else shape({'type':'GeometryCollection','geometries':[]})
-        area=geodesic_area(geom)
+            polygons.append(transform_geom(src.crs,'EPSG:4326',geometry))
+        from app.gis.operations import dissolve
+        raw,area=dissolve(db,polygons)
+        geom=shape(raw)
         population=population_in_geometry(geom) if not geom.is_empty else {'population':0.,'population_coverage':1.,'population_method':'没有检测到候选受灾像元'}
         return {'geometry':mapping(geom),'area_m2':round(area,2),'pixel_count':int(mask.sum()),'valid_pixels':int(valid.sum()),'method':method,'threshold':threshold,'synthetic':bool(row.meta.get('synthetic')),'screening_only':True,**population}

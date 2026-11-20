@@ -1,4 +1,4 @@
-# Geoemercency Mapping · 灾害应急制图系统
+# Geo-emergency Mapping · 灾害应急制图系统
 
 基于 PostGIS 的灾害应急制图系统。支持真实 POI 导入、筛选、范围查询、专题图编辑导出、二维/三维场景、基础数据获取和可配置模型 API。未配置模型时也可完成确定性空间查询。
 
@@ -92,7 +92,7 @@ docker-compose.yml                             本地运行环境和独立测试
 - [Figma 前端重构、最新验证与代码阅读路径](docs/frontend-refactor.md)
 - [默认数据与来源](docs/default-data.md)
 
-参考：[PostGIS ST_Covers](https://postgis.net/docs/ST_Covers.html)、[GeoJSON RFC 7946](https://www.rfc-editor.org/rfc/rfc7946)、[SQLAlchemy 2 文档](https://docs.sqlalchemy.org/en/20/)、[FastAPI](https://fastapi.tiangolo.com/)、[Leaflet](https://leafletjs.com/reference.html)、[OSM 瓦片使用政策](https://operations.osmfoundation.org/policies/tiles/)。项目保留远端仓库的 Apache-2.0 许可证；第三方依赖和数据继续适用各自许可。
+参考：[PostGIS ST_Covers](https://postgis.net/docs/ST_Covers.html)、[GeoJSON RFC 7946](https://www.rfc-editor.org/rfc/rfc7946)、[SQLAlchemy 2 文档](https://docs.sqlalchemy.org/en/20/)、[FastAPI](https://fastapi.tiangolo.com/)、[MapLibre GL JS](https://maplibre.org/maplibre-gl-js/docs/)、[OSM 瓦片使用政策](https://operations.osmfoundation.org/policies/tiles/)。项目保留远端仓库的 Apache-2.0 许可证；第三方依赖和数据继续适用各自许可。
 
 ### 基础数据获取与专题图
 

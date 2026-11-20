@@ -55,15 +55,15 @@ onBeforeUnmount(() => { observer?.disconnect(); document.removeEventListener('po
 </script>
 <template>
   <nav class="session-rail" aria-label="会话管理">
-    <button v-pan-field class="new-session flow-glass" aria-label="新建会话" title="新建会话" :disabled="disabled" @click="manager.create()"><AppIcon name="plus" :size="19"/></button>
-    <button v-if="canUp" v-pan-field class="session-scroll up flow-glass" aria-label="向上滚动会话" @click="scroll(-1)">▴</button>
+    <button v-pan-field class="new-session accent-button" aria-label="新建会话" title="新建会话" :disabled="disabled" @click="manager.create()"><AppIcon name="plus" :size="19"/></button>
+    <button v-if="canUp" v-pan-field class="session-scroll up accent-button" aria-label="向上滚动会话" @click="scroll(-1)">▴</button>
     <div ref="list" class="session-list" @scroll="syncScroll">
       <div v-for="session in sessions" :key="session.id" class="session-row" :class="{ active: activeId === session.id, grouped: session.groupId }" :style="{ '--group-color': groupFor(session)?.color ?? '#48BEFE' }" :title="label(session)">
         <button class="session-avatar" :aria-label="label(session)" :aria-current="activeId === session.id ? 'true' : undefined" :disabled="disabled" @click="manager.select(session.id)">{{ sessionGlyph(session.ordinal) }}<i v-if="session.pinned" class="session-pin" aria-hidden="true"></i></button>
         <button class="session-more" :aria-label="`管理会话 ${sessionGlyph(session.ordinal)}`" aria-haspopup="menu" :aria-expanded="menu?.id === session.id" :disabled="disabled" @click.stop="openMenu($event, session.id)"><AppIcon name="more" :size="15"/></button>
       </div>
     </div>
-    <button v-if="canDown" v-pan-field class="session-scroll down flow-glass" aria-label="向下滚动会话" @click="scroll(1)">▾</button>
+    <button v-if="canDown" v-pan-field class="session-scroll down accent-button" aria-label="向下滚动会话" @click="scroll(1)">▾</button>
   </nav>
   <Teleport to="body">
     <div v-if="menu" class="session-menu" role="menu" aria-label="会话操作" :style="{ left: `${menu.x}px`, top: `${menu.y}px` }">
@@ -76,7 +76,7 @@ onBeforeUnmount(() => { observer?.disconnect(); document.removeEventListener('po
   </Teleport>
   <ElDialog v-model="dialogOpen" :title="dialogTitle" width="360px">
     <form class="session-edit-form" @submit.prevent="save">
-      <template v-if="dialog === 'group'"><label for="session-group">选择分组</label><select id="session-group" v-model="groupId"><option value="">不分组</option><option v-for="group in groups" :key="group.id" :value="group.id">{{ group.name }}</option><option value="new">新建分组…</option></select></template>
+      <template v-if="dialog === 'group'"><label for="session-group">选择分组</label><AppSelect id="session-group" v-model="groupId"><option value="">不分组</option><option v-for="group in groups" :key="group.id" :value="group.id">{{ group.name }}</option><option value="new">新建分组…</option></AppSelect></template>
       <template v-if="dialog !== 'group' || groupId === 'new'"><label for="session-name">{{ dialog === 'rename' ? '会话名称' : '组名' }}</label><input id="session-name" v-model="name" :maxlength="dialog === 'rename' ? 80 : 40" required autocomplete="off"/></template>
       <div class="dialog-actions"><button class="secondary-button" type="button" @click="dialogOpen = false">取消</button><button class="primary-button" type="submit">保存</button></div>
     </form>

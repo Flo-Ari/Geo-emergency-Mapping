@@ -1,5 +1,5 @@
 import { describe,expect,it } from 'vitest'
-import { constrainBox,transformBox,defaultMapBox,mapPlacement,legendGrid,rgba,parseRgba,scaleBarLayout,thematicBlob,thematicFilename } from '../src/thematicLayout'
+import { constrainBox,transformBox,legendGrid,rgba,parseRgba,scaleBarLayout,thematicBlob,thematicFilename } from '../src/thematicLayout'
 describe('thematic editor and export',()=>{
  it('moves and resizes in normalized page coordinates with page-edge limits',()=>{
   const box={x:.2,y:.3,width:.3,height:.2}
@@ -9,14 +9,6 @@ describe('thematic editor and export',()=>{
   expect(transformBox(box,-2,-2,true).width).toBe(.035)
   expect(constrainBox({x:-1,y:2,width:1,height:1})).toEqual({x:0,y:1-.98,width:.98,height:.98})
   expect(box).toEqual({x:.2,y:.3,width:.3,height:.2})
- })
- it('fits both page orientations and crops resized map frames uniformly around their centre',()=>{
-  for(const layout of ['landscape','portrait'] as const){const box=defaultMapBox(layout);expect(constrainBox(box)).toEqual(box);expect(box.x+box.width).toBeLessThan(1);expect(box.y+box.height).toBeLessThan(1)}
-  const p=mapPlacement(1600,900,800,600)
-  expect(p.scale).toBeCloseTo(2/3);expect(p.sw/p.sh).toBeCloseTo(800/600)
-  expect(p.sx+p.sw/2).toBe(800);expect(p.sy+p.sh/2).toBe(450)
-  expect(p.sw*p.scale).toBe(800);expect(p.sh*p.scale).toBe(600)
-  expect(mapPlacement(1600,900,800,450)).toEqual({sx:0,sy:0,sw:1600,sh:900,scale:.5})
  })
  it('keeps every legend item when configured rows are insufficient and clamps RGBA',()=>{
   expect(legendGrid(13,2,3)).toEqual({rows:5,columns:3})

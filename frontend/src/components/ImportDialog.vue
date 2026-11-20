@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { reactive } from 'vue'
+import { reactive,watch } from 'vue'
 import { ElDialog } from 'element-plus'
 import { api, errorMessage } from '../api/client'
 import AppIcon from './AppIcon.vue'
+const props=defineProps<{incoming?:File}>()
+watch(()=>props.incoming,file=>{if(file){form.file=file;form.name=file.name.replace(/\.[^.]+$/,'');form.source='用户拖入'}},{flush:'post'})
 const open = defineModel<boolean>({ default: false })
 const emit = defineEmits<{ imported: [message: string] }>()
 const form = reactive({ token: '', name: '', source: '', file: undefined as File | undefined, busy: false, error: '' })
@@ -32,7 +34,7 @@ async function submit() {
 }
 </script>
 <template>
-  <ElDialog v-model="open" title="导入空间数据" width="min(480px, calc(100vw - 32px))" align-center destroy-on-close :close-on-click-modal="!form.busy" :close-on-press-escape="!form.busy" :show-close="!form.busy" @closed="clearSecrets">
+  <ElDialog append-to-body v-model="open" title="导入空间数据" width="min(480px, calc(100vw - 32px))" align-center destroy-on-close :close-on-click-modal="!form.busy" :close-on-press-escape="!form.busy" :show-close="!form.busy" @closed="clearSecrets">
     <form class="import-form" @submit.prevent="submit"><p class="dialog-description">导入 WGS84 坐标系的点、线、面数据。支持 GeoJSON 或 UTF-8 CSV，最多 2 MiB、5000 条。</p>
       <label class="file-picker"><AppIcon name="upload" :size="25"/><strong>{{ form.file?.name ?? '选择数据文件' }}</strong><span>.geojson / .json / .csv</span><input :disabled="form.busy" type="file" accept=".geojson,.json,.csv" aria-label="数据文件" @change="chooseFile"/></label>
       <label for="import-name">数据集名称</label><input id="import-name" v-model="form.name" maxlength="120" required placeholder="例如：武汉公共服务设施"/>
