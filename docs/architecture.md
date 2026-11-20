@@ -91,3 +91,11 @@ flowchart LR
 ## GIS 执行层（2026-11-17）
 
 前端即时几何交互使用模块化 Turf.js；原始图层空间相交、范围融合、去重面积与服务端椭球测量使用 PostGIS。遥感和人口栅格保留 Rasterio/GDAL 有界分窗，候选面融合与面积交回 PostGIS。职责、精度和工具调用约定见 [GIS 计算职责划分](gis-execution.md)。
+
+## Java + Spring Boot 管理服务（2026-11-20）
+
+新增 `management/`：Java 21 / Spring Boot 3.5。用户注册、登录、登出，外部资源目录及实况目录查询，平台浏览器任务生命周期与专题图成果访问由 Java 执行。原 Python API 是兼容入口，保持前端和 CLI 原路径与 OpenAPI 工具发现；`MANAGEMENT_URL` 控制转发。管理服务故障返回 503，不自动切回 Python 写库。
+
+Python 继续负责模型配置加密、智能体调用和执行、GIS 文件接入、空间/遥感处理、数据获取及新闻采集。资源表由 Python 登记处理成果、Java 查询管理；平台任务表由 Java 管理生命周期，任务在浏览器或 Python 中执行。数据库结构变更统一使用 Alembic。会话 Cookie、密码格式和数据卷保持兼容。
+
+详见 `management/README.md`，其中明确已迁移接口、保留在 Python 的模块和隔离联调步骤。

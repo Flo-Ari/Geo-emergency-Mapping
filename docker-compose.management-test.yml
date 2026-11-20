@@ -1,0 +1,36 @@
+# Isolated cross-language integration; never points at the production database.
+services:
+  api-management-test:
+    image: geoinsight-test
+    extends:
+      file: docker-compose.yml
+      service: test
+    environment:
+      MANAGEMENT_URL: http://management-test:8080
+      GEOFETCH_ROOT: /var/lib/geoinsight/geofetch
+    command: ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+    volumes:
+      - management-test-files:/var/lib/geoinsight/geofetch
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+  management-test:
+    image: geoinsight-management
+    extends:
+      file: docker-compose.yml
+      service: management
+    profiles: [test]
+    depends_on: !override
+      api-management-test:
+        condition: service_healthy
+    environment:
+      POSTGRES_HOST: test-db
+      POSTGRES_DB: geoinsight_test
+      POSTGRES_USER: geoinsight
+      GEOFETCH_ROOT: /var/lib/geoinsight/geofetch
+    volumes: !override
+      - management-test-files:/var/lib/geoinsight/geofetch
+volumes:
+  management-test-files:

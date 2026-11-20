@@ -25,6 +25,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-geoinsight}
       POSTGRES_DB: ${POSTGRES_DB:-geoinsight}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Generate .env first}
+      MANAGEMENT_URL: http://management:8080
       GEOFETCH_ROOT: /var/lib/geoinsight/geofetch
       ADMIN_BOUNDARIES_PATH: /opt/geoemercency-seed/admin/中国_县.geojson
       POPULATION_PATH: /opt/geoemercency-seed/population/landscan-mosaic-2025-ambient_China.tif
@@ -43,12 +44,32 @@ services:
       interval: 5s
       timeout: 6s
       retries: 20
+  management:
+    build: ./management
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_USER: ${POSTGRES_USER:-geoinsight}
+      POSTGRES_DB: ${POSTGRES_DB:-geoinsight}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Generate .env first}
+      GEOFETCH_ROOT: /var/lib/geoinsight/geofetch
+    volumes:
+      - geofetchdata:/var/lib/geoinsight/geofetch
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/api/external/management-health"]
+      interval: 5s
+      timeout: 6s
+      retries: 20
   web:
     build: ./frontend
     ports:
       - "127.0.0.1:${WEB_PORT:-8088}:80"
     depends_on:
       api:
+        condition: service_healthy
+      management:
         condition: service_healthy
   test-db:
     image: postgis/postgis:16-3.5
@@ -70,6 +91,7 @@ services:
     profiles: [test]
     environment:
       <<: *api-env
+      MANAGEMENT_URL: ""
       POPULATION_PATH: /tmp/isolated-test-population.tif
       ADMIN_BOUNDARIES_PATH: /data/admin/中国_县.geojson
       POSTGRES_HOST: test-db

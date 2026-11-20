@@ -1,5 +1,7 @@
 # Geo-emergency Mapping · 灾害应急制图系统
 
+后端采用 Python + Java / Spring Boot：Java 负责用户、资源目录和平台任务管理，Python 负责智能体与 GIS/遥感执行。部署与迁移边界见 [管理服务说明](management/README.md)。
+
 基于 PostGIS 的灾害应急制图系统。支持真实 POI 导入、筛选、范围查询、专题图编辑导出、二维/三维场景、基础数据获取和可配置模型 API。未配置模型时也可完成确定性空间查询。
 
 前端通过 `package-lock.json`、后端通过 `requirements.lock` 与 `requirements-models.lock` 固定已验证的依赖。
