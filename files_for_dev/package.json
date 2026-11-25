@@ -1,0 +1,11 @@
+{
+  "name": "geo-emergency-mapping-development",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:frontend": "node scripts/frontend.mjs test",
+    "test:e2e": "node scripts/frontend.mjs e2e",
+    "check:assets": "node scripts/frontend.mjs assets",
+    "test": "bash scripts/test.sh"
+  }
+}

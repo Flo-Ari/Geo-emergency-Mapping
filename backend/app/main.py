@@ -6,10 +6,9 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import DBAPIError
-from app.api.platform import router as platform_router
 from app.api.routes import router
 from app.api.fetch import router as fetch_router
-from app.api.agent import router as agent_router
+from app.agent import router as agent_router
 from app.api.workspace import router as workspace_router
 from app.api.external import router as external_router
 from app.api.disaster import router as disaster_router
@@ -21,7 +20,6 @@ logger = logging.getLogger('geoinsight')
 app = FastAPI(title='Geo-emergency Mapping API', version='0.1.0', description='第一阶段：真实 PostGIS 查询；输入均为 WGS84，经度在前。',
               responses={code: {'model': ErrorResponse} for code in (401, 413, 422, 500, 503, 504)})
 app.include_router(router)
-app.include_router(platform_router)
 app.include_router(fetch_router)
 app.include_router(agent_router)
 app.include_router(workspace_router)

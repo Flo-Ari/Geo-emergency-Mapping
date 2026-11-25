@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import {measureInteraction} from './interactionGis'
-import ArtifactDialog from './components/ArtifactDialog.vue'
-import {startPlatformBridge,requestBrowserCommand} from './platformBridge'
-import {fireTemplate} from './fireTemplates'
+import ArtifactDialog from './agent/components/ArtifactDialog.vue'
+import {startPlatformBridge} from './agent/platformBridge'
+import {fireTemplate} from './agent/templates/fireTemplates'
 import {defaultThematic,preparePrintImages,type ThematicOptions} from './thematic'
 import {renderSnapshotThematic} from './mapSnapshot'
 import {makePrintElement} from './printElements'
 import {directoryPicker,saveResponse} from './fileSaving'
 import type {ThematicArtifact} from './types/workspace'
 import {copyStyle,styleClipboard} from './styleClipboard'
-import {reportSelection,resourcePoint,isNewsResource} from './resourceFeed'
+import {reportSelection,resourcePoint} from './resourceFeed'
 import {locateDevice} from './geolocation'
 import SymbolEditor from './components/SymbolEditor.vue'
 import {moveMapSymbol} from './symbolEditing'
@@ -25,9 +25,9 @@ import AttributeTable from './components/AttributeTable.vue'
 import { useMapLayers } from './composables/useMapLayers'
 import type { Basemap, MapPosition } from './mapSources'
 import ThematicDialog from './components/ThematicDialog.vue'
-import AgentProfile from './components/AgentProfile.vue'
+import AgentProfile from './agent/components/AgentProfile.vue'
 import { api, errorMessage } from './api/client'
-import type { ChatAttachment } from './attachments'
+import { useAgentConversation } from './agent/useAgentConversation'
 import { useTaskMessages } from './composables/useTaskMessages'
 import type {SketchConfig} from './drawing'
 import {layerStyle} from './layerStyle'
@@ -37,7 +37,7 @@ import { bboxText, inViewport } from './viewport'
 import { demoAttributes } from './demoLayers'
 import type { ModelStatus, FetchRange } from './types/fetch'
 import ImportDialog from './components/ImportDialog.vue'
-import { useChatSessions } from './composables/useChatSessions'
+import { useChatSessions } from './agent/useChatSessions'
 import { useWorkbench } from './composables/useWorkbench'
 import type { POI } from './types/spatial'
 import type { ChatMessage, PanelView } from './types/workspace'
@@ -119,7 +119,6 @@ const thematicOpen = ref(false)
 const scale = ref<number>()
 const fetchRange=ref<FetchRange>()
 const rangeConsumer = ref<'query'|'fetch'|'measure'>('query')
-const agentBusy = ref(false)
 const modelStatus = ref<ModelStatus>({configured:false,base_url:'',model:'',protocol:'chat',send_reasoning:false})
 const locked = ref(sessionStorage.getItem('geoinfoagent.logged-out') === '1')
 const mapSnapshot=shallowRef<MapSnapshot>(),captureBusy=ref(false),captureError=ref('');let captureVersion=0,captureQueue=Promise.resolve()
@@ -153,30 +152,7 @@ function toggleDraw() {
   showView('range')
   state.drawing = !state.drawing
 }
-async function searchName(text: string, attachments: ChatAttachment[]=[]) {
-  if (state.busy || agentBusy.value) return
-  if(!state.viewport){message('assistant','请先将地图移动到可查看的区域。');return}
-  if(!modelStatus.value.configured&&/火灾|森林/.test(text)&&/模板|专题图|制图/.test(text)){message('user',text);agentBusy.value=true;try{const result=await requestBrowserCommand('thematic.template',{template:/机位/.test(text)?'fire-positions':'fire-isolation'});message('assistant','已重新绘制临时图层并生成模板示意专题图，图层未保存，刷新后清除；未分析实际灾情。');sessions.current.value.messages.at(-1)!.artifacts=[result.artifact]}catch(e){message('assistant',errorMessage(e))}finally{agentBusy.value=false}return}
-  if(!attachments.length){
-    agentBusy.value=true
-    try{const interpreted=await api.interpretInput(text,bboxText(state.viewport));if(interpreted.intent==='news'&&!modelStatus.value.configured){message('user',text);const news=await api.news(bboxText(state.viewport));pins.value=news.items.filter(resourcePoint).slice().reverse();feedTab.value='news';showView('live');message('assistant',news.warning||`已获取${news.place.name}的新闻。新闻坐标按来源或原文地名定位，无法确认位置的条目不在地图标注。`);return}const item=interpreted.record;if(item){message('user',text);message('assistant','已识别并记录为'+({damage:'灾损',rescue:'救援',command:'行动指令'}[item.category])+'实况，位置：'+item.location.name+'（'+item.location.precision+'）。');resourceRevision.value++;feedTab.value='live';showView('live');openResource(item);return}}
-    catch(e){message('assistant','需求识别或信息获取未完成：'+errorMessage(e));return}finally{agentBusy.value=false}
-  }
-  if(!modelStatus.value.configured&&/新闻|资讯/.test(text)&&/查询|查看|最新|有哪些|周边|附近/.test(text)){
-    message('user',text);feedTab.value='news';showView('live');message('assistant','已打开当前视图位置的地理新闻，内容从新闻源获取并每分钟更新。');return
-  }
-  if(modelStatus.value.configured){
-    const history=sessions.current.value.messages.slice(-16).map(m=>({role:m.role,content:m.text.slice(0,6000)}))
-    message('user',text,attachments.map(a=>a.name));agentBusy.value=true;taskMessages.publish('智能体任务：正在分析需求…','agent')
-    try{const reply=await api.chat({text,history,bbox:bboxText(state.viewport),geometry:state.region??null,effort:sessions.current.value.effort,attachments});if(reply.result){layers.layerMode.value=false;state.result=reply.result;if(reply.query){const f=reply.query.filters;state.filters={name:f.name,category:f.category,dataset_id:f.dataset_id};state.region=reply.query.geometry??undefined;state.applied={filters:{...state.filters},region:state.region}}showView('results')}if(reply.news){pins.value=reply.news.items.filter(resourcePoint).slice().reverse();feedTab.value='news';showView('live')}if(reply.resource){resourceRevision.value++;feedTab.value=isNewsResource(reply.resource)?'news':'live';showView('live');openResource(reply.resource)}message('assistant',reply.text);if(reply.artifacts?.length)sessions.current.value.messages.at(-1)!.artifacts=reply.artifacts;taskMessages.publish('智能体任务：本轮分析已完成','agent')}catch(e){message('assistant',errorMessage(e));taskMessages.publish('智能体任务：处理失败，请查看对话','agent')}finally{agentBusy.value=false}
-    return
-  }
-  layers.layerMode.value = false
-  message('user', text)
-  state.filters.name = text
-  showView('results')
-  await query()
-}
+const {agentBusy,searchName}=useAgentConversation({state,sessions,layers,modelStatus,pins,feedTab,resourceRevision,taskMessages,showView,openResource,message,query})
 async function submitFilters() {
   if (state.busy) return
   layers.layerMode.value = false

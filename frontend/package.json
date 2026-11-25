@@ -5,9 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "vue-tsc --noEmit && vite build && node scripts/verify-cesium.mjs && node scripts/verify-maplibre.mjs",
-    "test": "vitest run",
-    "test:e2e": "playwright test"
+    "build": "vue-tsc --noEmit && vite build"
   },
   "dependencies": {
     "@turf/area": "^7.4.0",

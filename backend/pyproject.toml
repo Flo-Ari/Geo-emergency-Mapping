@@ -21,9 +21,6 @@ geoemergency = "app.cli:main"
 test = ["pytest>=8,<10", "httpx>=0.28,<1"]
 [tool.setuptools.packages.find]
 include = ["app*", "geofetch*"]
-[tool.pytest.ini_options]
-testpaths = ["tests"]
-addopts = "-p no:cacheprovider"
 
 [tool.setuptools.package-data]
 geofetch = ["LICENSE", "NOTICE"]

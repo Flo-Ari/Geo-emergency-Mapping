@@ -13,8 +13,10 @@ from app.api.workspace import Area, get_layer
 from app.api.routes import DB
 from app.services.layer_index import area as layer_area
 from app.services.layer_index import administrative_area
-from geofetch.settings import CATALOG, DATA, SOURCES, RUNTIME
-from geofetch.jobs import manager
+from app.integrations import get_tool
+engine = get_tool('geofetch')
+CATALOG, DATA, SOURCES, RUNTIME = engine.catalog, engine.data, engine.sources, engine.runtime
+manager = engine.jobs
 router = APIRouter(prefix='/api/fetch', tags=['基础地理数据'])
 Dataset = Literal['dem', 'population', 'roads', 'medical', 'hydro', 'landcover', 'euluc', 'events']
 class FetchRequest(StrictModel):
@@ -46,7 +48,7 @@ def create(body: FetchRequest,db:DB):
     if any(d != 'events' for d in datasets) and geometry is None:
         raise HTTPException(422, '请先在地图选择裁剪范围')
     if 'landcover' in datasets and not list((SOURCES/'landcover').glob('*.zip')):
-        raise HTTPException(422, '尚未配置土地覆盖源数据，请将源 ZIP 放入 sources/landcover')
+        raise HTTPException(422, '尚未配置土地覆盖源数据，请将源 ZIP 放入 data/geofetch_download/landcover')
     if 'euluc' in datasets:
         parts = body.euluc_member.replace('\\', '/').split('/')
         if len(parts) < 2 or any(p in {'', '.', '..'} for p in parts) or not parts[0].lower().endswith('.zip') or not parts[-1].lower().endswith('.shp') or not (SOURCES/'euluc'/parts[0]).is_file():

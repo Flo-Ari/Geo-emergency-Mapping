@@ -23,9 +23,18 @@ runtime/
 # Keep source control small; raw rasters, downloads and acquired data stay local.
 /data/*
 !/data/wuhan-demo.geojson
+!/data/SOURCES.md
 !/data/中国行政区划_区县/
 /data/中国行政区划_区县/*
 !/data/中国行政区划_区县/中国_县.geojson
-/sources/geofetch/**
-!/sources/geofetch/**/
-!/sources/geofetch/**/.gitkeep
+!/data/geofetch_download/
+/data/geofetch_download/**
+!/data/geofetch_download/**/
+!/data/geofetch_download/**/.gitkeep
+
+# Optional developer outputs never belong in production or source control.
+/files_for_dev/artifacts/
+/files_for_dev/verification/
+/files_for_dev/cache/
+/files_for_dev/editor/
+/files_for_dev/references/local/

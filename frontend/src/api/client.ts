@@ -6,7 +6,7 @@ import type { Filters, Layer, Region, Result, StoredLayer, ViewportCollection } 
 const http = axios.create({ baseURL: '/api', timeout: 15000 })
 export const api = {
   platformRun:async(action:string,arguments_:object)=>(await http.post<Record<string,any>>('/agent/platform/run',{action,arguments:arguments_},{timeout:180000})).data,
-  platformPending:async()=>(await http.get<import('../platformBridge').BrowserCommand[]>('/agent/platform/commands')).data,
+  platformPending:async()=>(await http.get<import('../agent/platformBridge').BrowserCommand[]>('/agent/platform/commands')).data,
   platformClaim:async(id:number)=>(await http.post(`/agent/platform/commands/${id}/claim`)).data,
   platformComplete:async(id:number,body:object)=>(await http.post(`/agent/platform/commands/${id}/complete`,body,{timeout:60000})).data,
   platformCreate:async(action:string,arguments_:object)=>(await http.post<{id:number}>('/agent/platform/commands',{action,arguments:arguments_})).data,

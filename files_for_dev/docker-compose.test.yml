@@ -1,0 +1,35 @@
+name: geoemergency-dev-checks
+services:
+  test-db:
+    image: postgis/postgis:16-3.5
+    environment:
+      POSTGRES_USER: geoinsight
+      POSTGRES_DB: geoinsight_test
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Generate .env first}
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U geoinsight -d geoinsight_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+  test:
+    build:
+      context: ../backend
+      args: {DOWNLOAD_SEED: 'false'}
+    environment:
+      POSTGRES_HOST: test-db
+      POSTGRES_USER: geoinsight
+      POSTGRES_DB: geoinsight_test
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Generate .env first}
+      ADMIN_API_TOKEN: ${ADMIN_API_TOKEN:?Generate .env first}
+      GEOFETCH_ROOT: /tmp/geofetch-test
+      POPULATION_PATH: /tmp/isolated-test-population.tif
+      ADMIN_BOUNDARIES_PATH: /data/admin/中国_县.geojson
+    volumes:
+      - ./backend:/verification:ro
+      - ../data/中国行政区划_区县:/data/admin:ro
+      - ${POPULATION_SOURCES:-/home/casm/GeoData/LandScan_Mosaic_2025_China}:/data/population:ro
+    command: ["sh", "-c", "alembic upgrade head && pytest -c /verification/pytest.ini /verification/tests -q"]
+    depends_on:
+      test-db:
+        condition: service_healthy

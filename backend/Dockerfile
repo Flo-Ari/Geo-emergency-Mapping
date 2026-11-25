@@ -1,14 +1,14 @@
 # syntax=docker/dockerfile:1
 FROM python:3.12-slim AS seed
 WORKDIR /app
-COPY scripts/download_seed.py ./scripts/download_seed.py
+COPY app/bootstrap/download_seed.py ./app/bootstrap/download_seed.py
 COPY seed-manifest.json .
 ARG DOWNLOAD_SEED=true
 ARG SEED_URL=
-RUN --mount=type=secret,id=github_token mkdir -p /opt/geoemercency-seed && DOWNLOAD_SEED=$DOWNLOAD_SEED SEED_URL=$SEED_URL python scripts/download_seed.py
+RUN --mount=type=secret,id=github_token mkdir -p /opt/geoemercency-seed && DOWNLOAD_SEED=$DOWNLOAD_SEED SEED_URL=$SEED_URL python app/bootstrap/download_seed.py
 
 FROM python:3.12-slim
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 GEOFETCH_ROOT=/var/lib/geoinsight/geofetch
 WORKDIR /app
 COPY requirements.lock .
 RUN pip install --no-cache-dir -r requirements.lock
@@ -24,8 +24,6 @@ COPY geofetch ./geofetch
 RUN pip install --no-cache-dir --no-deps .
 COPY alembic.ini .
 COPY alembic ./alembic
-COPY tests ./tests
-COPY scripts ./scripts
 COPY seed-manifest.json .
 
 USER app

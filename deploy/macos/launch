@@ -1,0 +1,4 @@
+#!/bin/sh
+# Finder has a minimal PATH. The command opens Terminal for build progress and errors.
+BASE=$(CDPATH= cd -- "$(dirname -- "$0")/../Resources/app" && pwd)
+exec /usr/bin/open -a Terminal "$BASE/deploy/macos/start.command"

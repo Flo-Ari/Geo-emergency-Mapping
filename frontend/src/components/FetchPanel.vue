@@ -96,7 +96,7 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer);saveController?.abo
 
     <p v-if="selected.length === 1 && selected[0] === 'events'" class="field-hint">灾害地图按事件获取，不进行空间裁剪。</p>
     <p v-if="selected.includes('population') || selected.includes('roads') || selected.includes('hydro')" class="field-hint">首次获取可能下载较大的源数据，后续自动复用缓存。</p>
-    <p v-if="selected.includes('landcover') && !catalog?.local_sources.landcover" class="field-hint">土地覆盖需要在后端 sources/landcover 配置源 ZIP。</p>
+    <p v-if="selected.includes('landcover') && !catalog?.local_sources.landcover" class="field-hint">土地覆盖需要在后端 data/geofetch_download/landcover 配置源 ZIP。</p>
     <label v-if="selected.includes('euluc')" class="fetch-field">城市用地成员路径<input v-model="city" placeholder="按城市划分.zip/按城市划分/城市名.shp" :disabled="blocked"/></label>
     <div v-if="selected.includes('events')" class="fetch-event-fields"><label class="fetch-field">事件编号<input v-model="eventCodes" placeholder="例如 EMSR927，留空获取最新事件" :disabled="blocked"/></label><label class="fetch-field">事件数量<input v-model.number="eventLimit" type="number" min="1" max="100" :disabled="blocked"/></label></div>
     <div class="fetch-field save-location-field"><span>保存位置</span><button v-pan-field class="secondary-button accent-button" :title="directoryName||'选择本地成果保存文件夹'" :disabled="blocked||!directoryPicker()" @click="chooseDirectory">选择文件夹</button></div>

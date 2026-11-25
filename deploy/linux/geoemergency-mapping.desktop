@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Geo-emergency Mapping
+Name[zh_CN]=灾害应急制图系统
+Comment=Start the local mapping platform (Docker required)
+Exec=geoemergency-mapping start
+Icon=geoemergency-mapping
+Terminal=true
+Categories=Science;Geography;
