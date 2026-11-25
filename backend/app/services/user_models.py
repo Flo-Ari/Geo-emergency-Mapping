@@ -7,7 +7,8 @@ from sqlalchemy import select
 from app.models.spatial import UserAccount,UserLogin,UserModel
 COOKIE='geoinsight_session'
 DEVICE='geoemercency_device'
-KEY_FILE=Path(os.environ.get('GEOFETCH_ROOT','/var/lib/geoinsight/geofetch'))/'users'/'model-key.bin'
+from app.storage import GEOFETCH_ROOT
+KEY_FILE=GEOFETCH_ROOT/'users'/'model-key.bin'
 
 def digest(value):return hashlib.sha256(value.encode()).hexdigest()
 def cipher():

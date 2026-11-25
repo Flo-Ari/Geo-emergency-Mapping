@@ -59,16 +59,40 @@ def initialize(root: Path, state: Path) -> Path:
             raise ValueError('配置目录不能包含单引号或换行符。请使用 --state-dir 指定其他目录。')
         content = content.replace('GEOFETCH_SOURCES=./data/geofetch_download',
                                   f"GEOFETCH_SOURCES='{source.as_posix()}'")
+        content = content.replace('RUNTIME_DATA_ROOT=./data/geofetch', f"RUNTIME_DATA_ROOT='{(state / 'data/geofetch').as_posix()}'")
+        content = content.replace('APP_UID=1000', f"APP_UID={os.getuid() if hasattr(os, 'getuid') else 1000}")
+        content = content.replace('APP_GID=1000', f"APP_GID={os.getgid() if hasattr(os, 'getgid') else 1000}")
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, 'w', encoding='utf-8', newline='\n') as stream:
             stream.write(content)
     config = settings(path)
+    # Upgrade older installed configurations without rotating or replacing any existing value.
+    additions = {}
+    if 'RUNTIME_DATA_ROOT' not in config:
+        runtime = (state / 'data/geofetch').as_posix()
+        if "'" in runtime or '\n' in runtime:
+            raise ValueError('配置目录不能包含单引号或换行符。')
+        additions['RUNTIME_DATA_ROOT'] = f"'{runtime}'"
+    for key, value in (('APP_UID', os.getuid() if hasattr(os, 'getuid') else 1000),
+                       ('APP_GID', os.getgid() if hasattr(os, 'getgid') else 1000)):
+        if key not in config:
+            additions[key] = str(value)
+    if additions:
+        with path.open('a', encoding='utf-8') as stream:
+            stream.write('\n' + ''.join(f'{key}={value}\n' for key, value in additions.items()))
+        config = settings(path)
     source = Path(config.get('GEOFETCH_SOURCES', './data/geofetch_download'))
     if not source.is_absolute():
         source = root / source
     for name in ('boundaries', 'landcover', 'euluc'):
         (source / name).mkdir(parents=True, exist_ok=True)
+    runtime_directory(root, config).mkdir(parents=True, exist_ok=True)
     return path
+
+
+def runtime_directory(root: Path, config: dict[str, str]) -> Path:
+    path = Path(os.environ.get('RUNTIME_DATA_ROOT', config.get('RUNTIME_DATA_ROOT', './data/geofetch')))
+    return (path if path.is_absolute() else root / path).resolve()
 
 
 def compose_command(root: Path, state: Path) -> list[str]:
@@ -118,16 +142,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument('--state-dir', type=Path, help='配置和本地输入数据目录；同一安装请始终使用相同目录')
     parser.add_argument('--no-browser', action='store_true')
     parser.add_argument('--no-build', action='store_true', help='仅使用已构建镜像启动')
-    parser.add_argument('command', choices=['init', 'doctor', 'build', 'start', 'stop', 'status', 'logs', 'open'])
+    parser.add_argument('command', choices=['init', 'doctor', 'build', 'start', 'stop', 'status', 'logs', 'open', 'migrate-data'])
     args = parser.parse_args(argv)
     state = (args.state_dir or state_directory()).expanduser().resolve()
     try:
         if args.command == 'doctor':
             doctor()
             return 0
-        if args.command not in ('init', 'build', 'start') and not (state / '.env').is_file():
+        if args.command not in ('init', 'build', 'start', 'migrate-data') and not (state / '.env').is_file():
             raise ValueError('此目录尚未初始化，请先运行 init 或 start。')
-        config = settings(initialize(ROOT, state)) if args.command in ('init', 'build', 'start') else settings(state / '.env')
+        config = settings(initialize(ROOT, state)) if args.command in ('init', 'build', 'start', 'migrate-data') else settings(state / '.env')
         if args.command == 'init':
             print(f'配置就绪：{state / ".env"}（已有配置未覆盖）')
             return 0
@@ -141,6 +165,14 @@ def main(argv: list[str] | None = None) -> int:
         doctor()
         base = compose_command(ROOT, state)
         subprocess.run(base + ['config', '--quiet'], cwd=ROOT, check=True)
+        if args.command in ('start', 'migrate-data'):
+            from runtime_data import check_migration, migrate
+            destination = runtime_directory(ROOT, config)
+            if args.command == 'migrate-data':
+                migrate(base, destination, int(config.get('APP_UID', '1000')), int(config.get('APP_GID', '1000')))
+                return 0
+            if check_migration(base, destination):
+                raise ValueError('检测到旧 geofetchdata 数据卷。请先运行 migrate-data，再启动新版本；不要删除旧卷。')
         if args.command == 'build' or (args.command == 'start' and not args.no_build):
             subprocess.run(base + ['build', 'api', 'web'], cwd=ROOT, env=build_environment(config), check=True)
         if args.command == 'start':

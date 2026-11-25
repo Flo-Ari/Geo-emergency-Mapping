@@ -15,6 +15,7 @@ services:
       timeout: 3s
       retries: 20
   api:
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
     platform: ${CONTAINER_PLATFORM:-linux/amd64}
     build:
       context: ./backend
@@ -27,14 +28,14 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-geoinsight}
       POSTGRES_DB: ${POSTGRES_DB:-geoinsight}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Generate .env first}
-      GEOFETCH_ROOT: /var/lib/geoinsight/geofetch
+      GEOFETCH_ROOT: /data/geofetch
       ADMIN_BOUNDARIES_PATH: /opt/geoemercency-seed/admin/中国_县.geojson
       POPULATION_PATH: /opt/geoemercency-seed/population/landscan-mosaic-2025-ambient_China.tif
       ADMIN_API_TOKEN: ${ADMIN_API_TOKEN:?Generate .env first}
     command: ["sh", "-c", "alembic upgrade head && python -m app.seed && uvicorn app.main:app --host 0.0.0.0 --port 8000"]
     volumes:
-      - geofetchdata:/var/lib/geoinsight/geofetch
-      - ${GEOFETCH_SOURCES:-./data/geofetch_download}:/var/lib/geoinsight/geofetch/sources:ro
+      - ${RUNTIME_DATA_ROOT:-./data/geofetch}:/data/geofetch:z
+      - ${GEOFETCH_SOURCES:-./data/geofetch_download}:/data/geofetch/sources:ro,z
     ports:
       - "127.0.0.1:${API_PORT:-8008}:8000"
     depends_on:
@@ -55,7 +56,6 @@ services:
         condition: service_healthy
 volumes:
   pgdata:
-  geofetchdata:
 
 secrets:
   github_token:

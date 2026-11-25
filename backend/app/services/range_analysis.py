@@ -1,5 +1,6 @@
 """Full source geometry analysis; never count a clipped/simplified browser viewport."""
 import json
+from app.storage import REFERENCE_DATA
 from pathlib import Path
 from sqlalchemy import select,func,literal,union_all,and_
 from shapely.geometry import shape,mapping,Point
@@ -18,7 +19,7 @@ def source(db,id):
         return row.name,POI.geom,POI.dataset_id==id
     if id==-4:key=layer_index.ensure_administrative(db);name='2026中国行政区划'
     elif id in {-2,-3}:
-        raw=json.loads((Path(__file__).parents[1]/'data'/'demo-models.geojson').read_text())
+        raw=json.loads((REFERENCE_DATA/'demo-models.geojson').read_text())
         features=[f for f in raw['features'] if f['properties']['layer_id']==id]
         key=f'default:{id}';name='武汉市模拟建筑模型' if id==-2 else '武汉市模拟三维模型'
         layer_index.ensure_index(db,key,'seed-v1',lambda:features)

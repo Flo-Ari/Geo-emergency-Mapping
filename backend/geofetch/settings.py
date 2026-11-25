@@ -3,7 +3,7 @@ import os
 from dotenv import load_dotenv
 
 # Modified for GeoinfoAgent: isolate persistent runtime from application code.
-ROOT = Path(os.getenv('GEOFETCH_ROOT', str(Path(__file__).resolve().parents[1] / 'runtime' / 'geofetch')))
+from app.storage import GEOFETCH_ROOT as ROOT
 # Runtime configuration is supplied by the host application.
 CACHE = ROOT / 'cache'
 SOURCES = ROOT / 'sources'

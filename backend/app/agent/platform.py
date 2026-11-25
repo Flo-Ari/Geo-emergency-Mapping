@@ -67,7 +67,8 @@ def claim(id:int,request:Request,db:DB):
     result=db.execute(update(PlatformTask).where(PlatformTask.id==row.id,PlatformTask.status=='pending').values(status='running'))
     if result.rowcount!=1:raise HTTPException(409,'任务已由其他页面领取')
     db.refresh(row);return public(row)
-ROOT=Path(os.environ.get('GEOFETCH_ROOT','/var/lib/geoinsight/geofetch'))/'users'
+from app.storage import GEOFETCH_ROOT
+ROOT=GEOFETCH_ROOT/'users'
 @router.post('/commands/{id}/complete')
 def complete(id:int,body:Completion,request:Request,db:DB):
     user=owner(db,request);row=owned(db,user,id)

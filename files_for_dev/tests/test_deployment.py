@@ -1,5 +1,6 @@
 import importlib.util
 import os
+import sys
 from pathlib import Path
 import tempfile
 import unittest
@@ -15,6 +16,8 @@ def module(name, path):
     return result
 
 
+runtime_data = module('runtime_data', ROOT / 'deploy/runtime_data.py')
+sys.modules['runtime_data'] = runtime_data
 manage = module('manage', ROOT / 'deploy/manage.py')
 pack = module('pack', ROOT / 'files_for_dev/scripts/package-installers.py')
 
@@ -33,8 +36,8 @@ class DeploymentTests(unittest.TestCase):
             self.assertEqual(values['GEOFETCH_SOURCES'], str(source))
             manage.initialize(ROOT, state)
             self.assertTrue((source / 'landcover').is_dir())
-            self.assertEqual(config.read_bytes(), before)
-            with patch.object(manage, 'doctor'), patch.object(manage.subprocess, 'run'), patch.object(manage.webbrowser, 'open') as browser:
+            self.assertTrue(config.read_bytes().startswith(before))
+            with patch.object(runtime_data, 'check_migration', return_value=None), patch.object(manage, 'doctor'), patch.object(manage.subprocess, 'run'), patch.object(manage.webbrowser, 'open') as browser:
                 self.assertEqual(manage.main(['--state-dir', str(state), '--no-build', 'start']), 0)
                 browser.assert_called_once_with('http://localhost:8099')
 
@@ -88,7 +91,7 @@ class DeploymentTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             state = Path(temp)
             manage.initialize(ROOT, state)
-            with patch.object(manage, 'doctor'), patch.object(manage.subprocess, 'run') as run:
+            with patch.object(runtime_data, 'check_migration', return_value=None), patch.object(manage, 'doctor'), patch.object(manage.subprocess, 'run') as run:
                 self.assertEqual(manage.main(['--state-dir', str(state), 'stop']), 0)
             commands = [call.args[0] for call in run.call_args_list]
             self.assertEqual(commands[-1][-1], 'stop')
@@ -96,7 +99,7 @@ class DeploymentTests(unittest.TestCase):
 
     def test_start_no_build_waits_and_never_fetches_credentials(self):
         with tempfile.TemporaryDirectory() as temp:
-            with patch.object(manage, 'doctor'), patch.object(manage.subprocess, 'run') as run, \
+            with patch.object(runtime_data, 'check_migration', return_value=None), patch.object(manage, 'doctor'), patch.object(manage.subprocess, 'run') as run, \
                  patch.object(manage, 'build_environment') as build, patch.object(manage.webbrowser, 'open') as browser:
                 code = manage.main(['--state-dir', temp, '--no-build', '--no-browser', 'start'])
             self.assertEqual(code, 0)

@@ -8,7 +8,7 @@ from shapely import make_valid, transform
 from shapely.geometry import shape, mapping, Polygon, MultiPolygon
 from shapely.ops import unary_union
 
-DATA = Path(__file__).resolve().parents[1] / 'data'
+from app.storage import REFERENCE_DATA as DATA
 
 @lru_cache(maxsize=1)
 def boundaries():

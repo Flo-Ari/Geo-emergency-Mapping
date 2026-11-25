@@ -48,15 +48,41 @@ Linux 安装包将 `python3 deploy/manage.py` 替换为 `geoemergency-mapping`�
 | Linux 安装包 | `$XDG_DATA_HOME/geo-emergency-mapping`，默认 `~/.local/share/geo-emergency-mapping` |
 | macOS 安装包 | `~/Library/Application Support/GeoEmergencyMapping` |
 
-初始化只在 `.env` 不存在时生成密码，重复执行、升级不会覆盖配置。安装包使用配置目录计算稳定的 Compose 项目名，与源码实例隔离；同时运行需在各自 `.env` 中设置不同的 `WEB_PORT` 和 `API_PORT`。更新镜像时执行 `start`，会运行数据库迁移；升级前备份数据库、数据卷及 `.env`。
+初始化只在 `.env` 不存在时生成密码，重复执行、升级不会覆盖配置。安装包使用配置目录计算稳定的 Compose 项目名，与源码实例隔离；同时运行需在各自 `.env` 中设置不同的 `WEB_PORT` 和 `API_PORT`。更新镜像时执行 `start`，会运行数据库迁移；升级前备份数据库卷、`data/geofetch/` 及 `.env`。
 
-`stop` 只停止服务，不删除数据卷。卸载只移除应用文件，配置目录和 Docker 卷保留，不自动迁移或删除旧实例。不要用 `down -v` 作为日常停止命令。已有源码实例的数据不会自动复制到安装包实例；迁移需备份恢复数据库和 geofetchdata 卷，尤其应一起保留模型密钥加密文件。
+`stop` 只停止服务，不删除数据卷。卸载只移除应用文件，配置目录和 Docker 卷保留，不自动迁移或删除旧实例。不要用 `down -v` 作为日常停止命令。已有源码实例的数据不会自动复制到安装包实例；迁移需备份恢复数据库和运行数据目录，尤其应一起保留模型密钥加密文件。
 
 ## 数据获取工具的目录
 
 - `data/geofetch_download/{boundaries,landcover,euluc}/`：可选的本地原始数据输入。原 `sources/geofetch/` 已迁到这里。它不是工具代码，也不是所有成果的下载目录；安装包在用户配置目录下建立同名 `data/geofetch_download` 目录。
 - `GEOFETCH_SOURCES` 可以指定已有外部数据目录，自定义路径不会被初始化覆盖。容器只读挂载此目录。源码 `.env` 若仍使用旧默认值，应改成 `./data/geofetch_download`。
-- 任务下载缓存、裁剪成果、归档仍存放于持久化 `geofetchdata` 卷；浏览器保存的文件仍写入用户选择的位置，迁移输入目录不改变这两项。
+- 任务下载缓存、裁剪成果、归档统一存放于宿主机 `data/geofetch/`，容器内挂载为 `/data/geofetch`；浏览器保存的文件仍写入用户选择的位置，迁移输入目录不改变这两项。
 - `backend/app/integrations/`：第三方工具登记与适配入口，当前登记 `geofetch`。`backend/geofetch/` 保留引擎、provider、隔离 worker 及原许可证；API 通过适配器访问，而非在部署目录调用临时工具。
 
 构建安装包的辅助代码与验证材料在可删除的 `files_for_dev/`；已安装产品不读取该目录。
+
+## 旧运行数据迁移
+
+`backend/app/reference_data`（原 app/data）是只读的省市名称表、模拟模型和许可证，随 Python 包发布，不是下载目录。
+
+新的运行数据目录默认位于源码项目的 `data/geofetch/`；安装包位于用户配置目录的 `data/geofetch/`。`RUNTIME_DATA_ROOT` 可覆盖位置，`APP_UID` / `APP_GID` 控制容器访问权限，初始化根据当前用户生成。旧配置只补充缺失的这几个字段，不替换原密码。SELinux 主机使用共享标记 `:z`。
+
+```text
+data/geofetch/
+  cache/       下载缓存
+  data/        处理成果
+  .runtime/    任务记录、进度及中间文件
+  users/       专题图文件、模型加密密钥
+  external/    第三方影像文件
+```
+
+Docker 可用后执行：
+
+```sh
+python3 deploy/manage.py migrate-data
+python3 deploy/manage.py start
+```
+
+迁移工具自动查找当前 Compose 项目的旧 `*_geofetchdata` 卷，停止仍运行的 API 后，只读复制旧卷、逐文件 SHA256 校验、保留模型密钥与权限。既有目标数据不会被覆盖；失败时会尝试恢复原 API。成功后旧 API 保持停止，等待 `start` 构建新版本；旧卷不删除。新镜像将旧 `/var/lib/geoinsight/geofetch` 路径链接到 `/data/geofetch`，保持历史任务中保存的绝对路径可用。`sources` 是单独的原始输入挂载，不重复迁移。
+
+检测到尚未迁移的旧卷时，`start` 会阻止使用空运行目录启动。升级请使用管理入口，不要绕过迁移直接执行 `docker compose up`。源码版本的 PostgreSQL 数据库仍使用 `pgdata` 卷；本次迁移不搬迁或清空数据库。

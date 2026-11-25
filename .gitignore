@@ -38,3 +38,7 @@ runtime/
 /files_for_dev/cache/
 /files_for_dev/editor/
 /files_for_dev/references/local/
+
+!/data/geofetch/
+/data/geofetch/**
+!/data/geofetch/.gitkeep

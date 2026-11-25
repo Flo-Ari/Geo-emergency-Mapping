@@ -9,7 +9,7 @@ from app.models.spatial import WorkspaceData
 from sqlalchemy import select, text
 
 POPULATION=Path(os.getenv('POPULATION_PATH','/data/population/landscan-mosaic-2025-ambient_China.tif'))
-ASSETS=Path(os.getenv('EXTERNAL_ASSETS_PATH','/var/lib/geoinsight/geofetch/external'))
+from app.storage import EXTERNAL_ROOT as ASSETS
 
 def asset_path(row):
     asset=row.payload.get('asset','')

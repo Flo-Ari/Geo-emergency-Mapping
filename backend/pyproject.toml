@@ -25,4 +25,4 @@ include = ["app*", "geofetch*"]
 [tool.setuptools.package-data]
 geofetch = ["LICENSE", "NOTICE"]
 
-app = ["data/*.json", "data/*.geojson", "data/ADMIN_NAMES_LICENSE", "data/README.md"]
+app = ["reference_data/*.json", "reference_data/*.geojson", "reference_data/ADMIN_NAMES_LICENSE", "reference_data/README.md"]
