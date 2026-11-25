@@ -62,7 +62,7 @@ class RuntimeDataTests(unittest.TestCase):
             def execute(command, **kwargs):
                 if command[:2] == ['docker', 'run']:
                     raise subprocess.CalledProcessError(1, command)
-            with patch.object(runtime_data, 'check_migration', return_value='old-volume'), \
+            with patch.object(runtime_data, 'check_volume_writers'), patch.object(runtime_data, 'check_migration', return_value='old-volume'), \
                  patch.object(runtime_data.subprocess, 'check_output', side_effect=['old-api', container]), \
                  patch.object(runtime_data.subprocess, 'run', side_effect=execute) as run:
                 with self.assertRaises(subprocess.CalledProcessError):
@@ -70,6 +70,37 @@ class RuntimeDataTests(unittest.TestCase):
             self.assertEqual(run.call_args_list[0].args[0], ['docker', 'stop', 'old-api'])
             self.assertEqual(run.call_args_list[-1].args[0], ['docker', 'start', 'old-api'])
             self.assertFalse(any('rm' in call.args[0] for call in run.call_args_list))
+
+    def test_shared_writer_blocks_migration_before_stopping_api(self):
+        with tempfile.TemporaryDirectory() as temp:
+            api = {'Id': 'api-full-id', 'Name': '/api', 'State': {'Running': True}, 'Image': 'image',
+                   'Mounts': [{'Type': 'volume', 'Name': 'old-volume', 'RW': True}]}
+            management = {**api, 'Id': 'management-id', 'Name': '/management'}
+            with patch.object(runtime_data, 'check_migration', return_value='old-volume'), \
+                 patch.object(runtime_data.subprocess, 'check_output', side_effect=[
+                     'api-full-id', json.dumps([api]), 'api-full-id management-id', json.dumps([api, management])]), \
+                 patch.object(runtime_data.subprocess, 'run') as run:
+                with self.assertRaisesRegex(ValueError, 'management'):
+                    runtime_data.migrate(['docker', 'compose'], Path(temp) / 'runtime', 1000, 1000)
+                run.assert_not_called()
+
+    def test_writer_appearing_after_api_stop_aborts_and_restores_api(self):
+        with tempfile.TemporaryDirectory() as temp:
+            container = json.dumps([{'State': {'Running': True}, 'Image': 'image'}])
+            with patch.object(runtime_data, 'check_migration', return_value='old-volume'), \
+                 patch.object(runtime_data, 'check_volume_writers', side_effect=[None, ValueError('new writer')]), \
+                 patch.object(runtime_data.subprocess, 'check_output', side_effect=['api', container]), \
+                 patch.object(runtime_data.subprocess, 'run') as run:
+                with self.assertRaisesRegex(ValueError, 'new writer'):
+                    runtime_data.migrate(['docker', 'compose'], Path(temp) / 'runtime', 1000, 1000)
+            self.assertEqual([call.args[0] for call in run.call_args_list],
+                             [['docker', 'stop', 'api'], ['docker', 'start', 'api']])
+
+    def test_read_only_volume_consumers_are_allowed(self):
+        reader = {'Id': 'reader', 'Name': '/reader', 'State': {'Running': True},
+                  'Mounts': [{'Type': 'volume', 'Name': 'old-volume', 'RW': False}]}
+        with patch.object(runtime_data.subprocess, 'check_output', side_effect=['reader', json.dumps([reader])]):
+            runtime_data.check_volume_writers('old-volume')
 
     def test_existing_install_configuration_keeps_secret_and_adds_user_runtime(self):
         with tempfile.TemporaryDirectory() as temp:

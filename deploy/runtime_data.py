@@ -79,6 +79,27 @@ def check_migration(base: list[str], destination: Path) -> str | None:
     return volume
 
 
+def check_volume_writers(volume: str, allowed_container: str = ''):
+    """Fail closed when another running service can modify the migration source."""
+    ids = subprocess.check_output(
+        ['docker', 'ps', '--no-trunc', '-q', '--filter', f'volume={volume}'], text=True).split()
+    if not ids:
+        return
+    containers = json.loads(subprocess.check_output(['docker', 'inspect', *ids], text=True))
+    writers = []
+    for container in containers:
+        if allowed_container and container['Id'].startswith(allowed_container):
+            continue
+        if container['State']['Running'] and any(
+            mount.get('Type') == 'volume' and mount.get('Name') == volume and mount.get('RW', True)
+            for mount in container.get('Mounts', [])
+        ):
+            writers.append(container.get('Name', container['Id']).lstrip('/'))
+    if writers:
+        raise ValueError('旧数据卷仍被其他运行服务写入：' + ', '.join(writers)
+                         + '。请先协调停止这些服务，再执行迁移；原数据未改动。')
+
+
 def migrate(base: list[str], destination: Path, uid: int, gid: int):
     volume = check_migration(base, destination)
     if not volume:
@@ -89,9 +110,11 @@ def migrate(base: list[str], destination: Path, uid: int, gid: int):
     if cid:
         container = json.loads(subprocess.check_output(['docker', 'inspect', cid], text=True))[0]
         was_running, image = container['State']['Running'], container['Image']
+    check_volume_writers(volume, cid)
     if was_running:
         subprocess.run(['docker', 'stop', cid], check=True)
     try:
+        check_volume_writers(volume)
         destination.parent.mkdir(parents=True, exist_ok=True)
         subprocess.run(['docker', 'run', '--rm', '--user', '0:0',
                         '--mount', f'type=volume,source={volume},target=/legacy,readonly',

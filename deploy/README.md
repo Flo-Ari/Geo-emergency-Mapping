@@ -83,6 +83,6 @@ python3 deploy/manage.py migrate-data
 python3 deploy/manage.py start
 ```
 
-迁移工具自动查找当前 Compose 项目的旧 `*_geofetchdata` 卷，停止仍运行的 API 后，只读复制旧卷、逐文件 SHA256 校验、保留模型密钥与权限。既有目标数据不会被覆盖；失败时会尝试恢复原 API。成功后旧 API 保持停止，等待 `start` 构建新版本；旧卷不删除。新镜像将旧 `/var/lib/geoinsight/geofetch` 路径链接到 `/data/geofetch`，保持历史任务中保存的绝对路径可用。`sources` 是单独的原始输入挂载，不重复迁移。
+迁移工具自动查找当前 Compose 项目的旧 `*_geofetchdata` 卷；若其他运行中的容器也以可写方式挂载此卷，会在停止 API 前拒绝迁移，需先协调停用这些写入服务。停止 API 后还会复查写入者；复查失败时恢复原 API。通过检查后，只读复制旧卷、逐文件 SHA256 校验、保留模型密钥与权限。既有目标数据不会被覆盖；失败时会尝试恢复原 API。成功后旧 API 保持停止，等待 `start` 构建新版本；旧卷不删除。新镜像将旧 `/var/lib/geoinsight/geofetch` 路径链接到 `/data/geofetch`，保持历史任务中保存的绝对路径可用。`sources` 是单独的原始输入挂载，不重复迁移。
 
 检测到尚未迁移的旧卷时，`start` 会阻止使用空运行目录启动。升级请使用管理入口，不要绕过迁移直接执行 `docker compose up`。源码版本的 PostgreSQL 数据库仍使用 `pgdata` 卷；本次迁移不搬迁或清空数据库。
