@@ -1,0 +1,12 @@
+{
+  "memory_limit_bytes": 2147483648,
+  "cpu_max": "200000 100000",
+  "memory_max": "2147483648",
+  "host_visible_memory": "MemTotal:       19262996 kB",
+  "cpu_model": "model name\t: Intel(R) Core(TM) i9-10940X CPU @ 3.30GHz",
+  "pixel_limit": 6000000,
+  "python": "3.12.16 (main, Nov 24 2026, 05:00:06) [GCC 14.2.0]",
+  "baseline_sha256": "c1ab0975bc76a58e28b28b83295152d961f9cb597997abfb6fa06bf395b3ba25",
+  "optimized_sha256": "aa37503c6fe1da991e93de9b4832cedc9810a186fc3eec02d6db4cd56a64a11f",
+  "method": "Fresh process per cell/repeat; single process with 1/2/4/8 threads; 2s closed-loop load plus drain; 3 alternating paired repetitions; warmup before load; RSS sampled every 10ms and time weighted; RSS includes native allocations but excludes OS file cache; two CPUs, 2GiB, swap disabled; no HTTP, no database; capacity samples cold process but OS cache uncontrolled"
+}

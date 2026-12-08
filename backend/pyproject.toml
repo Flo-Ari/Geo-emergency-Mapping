@@ -12,7 +12,7 @@ dependencies = [
   "psycopg[binary]>=3.2,<4", "alembic>=1.14,<2",
   "pydantic-settings>=2.7,<3", "python-multipart>=0.0.20,<1",
   "shapely>=2.0.6,<3", "requests>=2.32,<3", "geopandas>=1,<2",
-  "rasterio>=1.4,<2", "osmium>=4,<5", "httpx>=0.28,<1", "cryptography>=44,<49"
+  "numpy>=2,<3", "pyproj>=3.6,<4", "rasterio>=1.4,<2", "osmium>=4,<5", "httpx>=0.28,<1", "cryptography>=44,<49"
 ]
 [project.scripts]
 geoemergency = "app.cli:main"

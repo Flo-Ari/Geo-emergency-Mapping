@@ -2,6 +2,7 @@
 import math,uuid
 import numpy as np
 import rasterio
+import shapely
 from rasterio.windows import from_bounds,Window,transform as window_transform
 from rasterio.warp import transform_bounds,transform_geom
 from rasterio.vrt import WarpedVRT
@@ -27,19 +28,38 @@ def population_in_geometry(geometry,path=None):
         if geom.is_empty:return {'population':0.,'population_coverage':0.,'population_method':'受灾区与人口栅格不相交'}
         win=geometry_window(src,[mapping(geom)])
         if win.width*win.height>MAX_PIXELS:raise ValueError('人口估算范围过大，请放大地图后重试')
+        # Convert and prepare once; keep memory bounded to one 256 x 256 block.
+        geom_json=mapping(geom);boundary_json=mapping(geom.boundary)
+        shapely.prepare(geom)
         total=0.;valid_area=0.;covered_area=0.
         for y in range(int(win.row_off),int(win.row_off+win.height),256):
             for x in range(int(win.col_off),int(win.col_off+win.width),256):
                 w=Window(x,y,min(256,win.col_off+win.width-x),min(256,win.row_off+win.height-y));transform=window_transform(w,src.transform)
-                dims=(int(w.height),int(w.width));a=src.read(1,window=w,masked=True);valid=~np.ma.getmaskarray(a)&np.isfinite(a.data)&(a.data>=0)
-                inside=rasterize([(mapping(geom),1)],out_shape=dims,transform=transform,fill=0,dtype='uint8').astype(bool)
-                boundary=rasterize([(mapping(geom.boundary),1)],out_shape=dims,transform=transform,fill=0,all_touched=True,dtype='uint8').astype(bool)
+                dims=(int(w.height),int(w.width))
+                footprint=shapely.Polygon([transform@p for p in ((0,0),(dims[1],0),(dims[1],dims[0]),(0,dims[0]))])
+                if not geom.intersects(footprint):continue
+                a=src.read(1,window=w,masked=True);valid=~np.ma.getmaskarray(a)&np.isfinite(a.data)&(a.data>=0)
+                if geom.covers(footprint):
+                    total+=float(np.sum(a.data[valid],dtype='float64'));covered_area+=a.size;valid_area+=int(valid.sum())
+                    continue
+                inside=rasterize([(geom_json,1)],out_shape=dims,transform=transform,fill=0,dtype='uint8').astype(bool)
+                boundary=rasterize([(boundary_json,1)],out_shape=dims,transform=transform,fill=0,all_touched=True,dtype='uint8').astype(bool)
                 full=inside&~boundary;total+=float(np.sum(a.data[full&valid],dtype='float64'));covered_area+=int(full.sum());valid_area+=int((full&valid).sum())
-                for row,col in np.argwhere(boundary):
-                    left,top=transform@(int(col),int(row));right,bottom=transform@(int(col)+1,int(row)+1)
-                    pixel=box(min(left,right),min(top,bottom),max(left,right),max(top,bottom));fraction=geom.intersection(pixel).area/pixel.area
-                    covered_area+=fraction
-                    if valid[row,col]:total+=float(a.data[row,col])*fraction;valid_area+=fraction
+                rows,cols=np.nonzero(boundary)
+                if not len(rows):continue
+                # Shapely 2 ufuncs replace a Python/GEOS call for each edge cell.
+                # Affine corners also handle rotated pixels without bbox overcount.
+                offsets=np.array([[0,0],[1,0],[1,1],[0,1],[0,0]])
+                px=cols[:,None]+offsets[:,0];py=rows[:,None]+offsets[:,1]
+                corners=np.stack((transform.a*px+transform.b*py+transform.c,
+                                  transform.d*px+transform.e*py+transform.f),axis=-1)
+                pixels=shapely.polygons(corners)
+                local_geom=geom.intersection(footprint)
+                fractions=shapely.area(shapely.intersection(local_geom,pixels))/shapely.area(pixels)
+                covered_area+=float(np.sum(fractions,dtype='float64'))
+                selected=valid[rows,cols]
+                valid_area+=float(np.sum(fractions[selected],dtype='float64'))
+                total+=float(np.sum(a.data[rows[selected],cols[selected]]*fractions[selected],dtype='float64'))
         return {'population':round(total,2),'population_coverage':round(valid_area/max(covered_area,1e-12),4),'population_method':'LandScan ambient 人数/像元；边界按覆盖比例加权，假设像元内人口均匀分布'}
 
 def analyse(row,reference,bounds,hazard,green,nir,swir,threshold,*,db):
